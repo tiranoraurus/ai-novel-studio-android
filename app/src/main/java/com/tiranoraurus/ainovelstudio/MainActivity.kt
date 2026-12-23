@@ -19,8 +19,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
-import org.json.JSONArray
-import org.json.JSONObject
 
 data class Novel(val id: Long, val title: String, val synopsis: String, val manuscript: String, val updatedAt: Long)
 
@@ -44,29 +42,11 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private fun loadNovels(context: Context): List<Novel> {
-    val raw = context.getSharedPreferences("novel_studio", Context.MODE_PRIVATE)
-        .getString("novels", "[]") ?: "[]"
-    return try {
-        val array = JSONArray(raw)
-        (0 until array.length()).map { i ->
-            val item = array.getJSONObject(i)
-            Novel(item.optLong("id"), item.optString("title"), item.optString("synopsis"),
-                item.optString("manuscript"), item.optLong("updatedAt"))
-        }.sortedByDescending { it.updatedAt }
-    } catch (_: Exception) { emptyList() }
-}
+private fun loadNovels(context: Context): List<Novel> =
+    NovelDatabase(context).loadNovels()
 
 private fun saveNovels(context: Context, novels: List<Novel>) {
-    val array = JSONArray()
-    novels.forEach { n ->
-        array.put(JSONObject().apply {
-            put("id", n.id); put("title", n.title); put("synopsis", n.synopsis)
-            put("manuscript", n.manuscript); put("updatedAt", n.updatedAt)
-        })
-    }
-    context.getSharedPreferences("novel_studio", Context.MODE_PRIVATE)
-        .edit().putString("novels", array.toString()).apply()
+    NovelDatabase(context).saveNovels(novels)
 }
 
 private val Paper = Color(0xFFF5F2EC)
