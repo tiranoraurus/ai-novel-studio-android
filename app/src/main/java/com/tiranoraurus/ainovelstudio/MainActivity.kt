@@ -5,6 +5,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -64,6 +66,7 @@ fun NovelStudioApp() {
     var createDialog by remember { mutableStateOf(false) }
     var newTitle by remember { mutableStateOf("") }
     var newSynopsis by remember { mutableStateOf("") }
+    var newManuscript by remember { mutableStateOf("") }
 
     MaterialTheme(colorScheme = lightColorScheme(primary = Ink, onPrimary = Color.White, secondary = Accent, background = Paper, surface = Color.White, onSurface = Ink)) {
         Scaffold(
@@ -89,14 +92,14 @@ fun NovelStudioApp() {
             },
             floatingActionButton = {
                 if (selected == null) ExtendedFloatingActionButton(
-                    onClick = { newTitle = ""; newSynopsis = ""; createDialog = true },
+                    onClick = { newTitle = ""; newSynopsis = ""; newManuscript = ""; createDialog = true },
                     containerColor = Ink, contentColor = Color.White, shape = RoundedCornerShape(18.dp)
                 ) { Text("+  Novel Baru", fontWeight = FontWeight.Bold) }
             }
         ) { padding ->
             if (selected == null) {
                 LibraryScreen(novels, Modifier.padding(padding), onOpen = { selected = it }, onCreate = {
-                    newTitle = ""; newSynopsis = ""; createDialog = true
+                    newTitle = ""; newSynopsis = ""; newManuscript = ""; createDialog = true
                 })
             } else {
                 NovelEditor(
@@ -111,13 +114,14 @@ fun NovelStudioApp() {
     if (createDialog) AlertDialog(
         onDismissRequest = { createDialog = false },
         title = { Text("Buat proyek novel", fontWeight = FontWeight.Bold) },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        text = { Column(Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedTextField(newTitle, { newTitle = it }, label = { Text("Judul novel") }, placeholder = { Text("Masukkan judul") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(newSynopsis, { newSynopsis = it }, label = { Text("Sinopsis singkat (opsional)") }, placeholder = { Text("Gambaran cerita novel Anda") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(newSynopsis, { newSynopsis = it }, label = { Text("Sinopsis / premis (opsional)") }, placeholder = { Text("Gambaran cerita novel Anda") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(newManuscript, { newManuscript = it }, label = { Text("Naskah cerita (opsional)") }, placeholder = { Text("Mulai tulis cerita atau bab pertama di sini...") }, minLines = 6, modifier = Modifier.fillMaxWidth())
         } },
         confirmButton = { Button(enabled = newTitle.isNotBlank(), onClick = {
             val now = System.currentTimeMillis()
-            val novel = Novel(now, newTitle.trim(), newSynopsis.trim(), "", now)
+            val novel = Novel(now, newTitle.trim(), newSynopsis.trim(), newManuscript.trim(), now)
             novels.add(0, novel); saveNovels(context, novels); selected = novel; createDialog = false
         }) { Text("Buat dan Mulai Menulis") } },
         dismissButton = { TextButton(onClick = { createDialog = false }) { Text("Batal") } }
