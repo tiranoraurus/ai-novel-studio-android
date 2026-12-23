@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -23,6 +24,19 @@ import org.json.JSONObject
 
 data class Novel(val id: Long, val title: String, val synopsis: String, val manuscript: String, val updatedAt: Long)
 
+private enum class StudioPage(val title: String, val subtitle: String) {
+    HOME("Beranda", "WORKSPACE AI NOVEL STUDIO"),
+    LIBRARY("Perpustakaan", "SEMUA PROYEK NOVEL"),
+    ARCHITECT("Story Architect", "PENGEMBANGAN IDE CERITA"),
+    WORLD("Worldbuilding", "DUNIA DAN ATURAN CERITA"),
+    CHARACTERS("Character Studio", "TOKOH DAN RELASI"),
+    PLOT("Plot Planner", "ARC, ALUR, DAN OUTLINE BAB"),
+    CHAPTERS("AI Chapter Writer", "PENULISAN DRAF BAB"),
+    EDITOR("AI Editor", "PENYUNTINGAN NASKAH"),
+    CANON("Memori & Kanon", "KONTINUITAS CERITA"),
+    SETTINGS("Pengaturan AI", "PROVIDER DAN MODEL AI")
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -31,12 +45,14 @@ class MainActivity : ComponentActivity() {
 }
 
 private fun loadNovels(context: Context): List<Novel> {
-    val raw = context.getSharedPreferences("novel_studio", Context.MODE_PRIVATE).getString("novels", "[]") ?: "[]"
+    val raw = context.getSharedPreferences("novel_studio", Context.MODE_PRIVATE)
+        .getString("novels", "[]") ?: "[]"
     return try {
         val array = JSONArray(raw)
         (0 until array.length()).map { i ->
             val item = array.getJSONObject(i)
-            Novel(item.optLong("id"), item.optString("title"), item.optString("synopsis"), item.optString("manuscript"), item.optLong("updatedAt"))
+            Novel(item.optLong("id"), item.optString("title"), item.optString("synopsis"),
+                item.optString("manuscript"), item.optLong("updatedAt"))
         }.sortedByDescending { it.updatedAt }
     } catch (_: Exception) { emptyList() }
 }
@@ -49,13 +65,15 @@ private fun saveNovels(context: Context, novels: List<Novel>) {
             put("manuscript", n.manuscript); put("updatedAt", n.updatedAt)
         })
     }
-    context.getSharedPreferences("novel_studio", Context.MODE_PRIVATE).edit().putString("novels", array.toString()).apply()
+    context.getSharedPreferences("novel_studio", Context.MODE_PRIVATE)
+        .edit().putString("novels", array.toString()).apply()
 }
 
-private val Paper = Color(0xFFF6F3EE)
+private val Paper = Color(0xFFF5F2EC)
 private val Ink = Color(0xFF202B3C)
-private val MutedInk = Color(0xFF667085)
+private val MutedInk = Color(0xFF687386)
 private val Accent = Color(0xFFB87945)
+private val CardWhite = Color(0xFFFFFEFC)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -63,50 +81,109 @@ fun NovelStudioApp() {
     val context = LocalContext.current
     val novels = remember { mutableStateListOf<Novel>().apply { addAll(loadNovels(context)) } }
     var selected by remember { mutableStateOf<Novel?>(null) }
+    var page by remember { mutableStateOf(StudioPage.HOME) }
     var createDialog by remember { mutableStateOf(false) }
     var newTitle by remember { mutableStateOf("") }
     var newSynopsis by remember { mutableStateOf("") }
     var newManuscript by remember { mutableStateOf("") }
 
-    MaterialTheme(colorScheme = lightColorScheme(primary = Ink, onPrimary = Color.White, secondary = Accent, background = Paper, surface = Color.White, onSurface = Ink)) {
+    fun startNewNovel() {
+        newTitle = ""; newSynopsis = ""; newManuscript = ""; createDialog = true
+    }
+
+    MaterialTheme(colorScheme = lightColorScheme(
+        primary = Ink, onPrimary = Color.White, secondary = Accent,
+        background = Paper, surface = CardWhite, onSurface = Ink
+    )) {
         Scaffold(
             containerColor = Paper,
             topBar = {
                 TopAppBar(
-                    title = { Column {
-                        Text("AI NOVEL STUDIO", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = Ink)
-                        Text(if (selected == null) "WORKSPACE PENULIS" else "EDITOR NASKAH", style = MaterialTheme.typography.labelSmall, color = MutedInk)
-                    } },
+                    title = {
+                        Column {
+                            Text("AI NOVEL STUDIO", style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold, color = Ink)
+                            Text(
+                                if (selected != null) "EDITOR NASKAH" else page.subtitle,
+                                style = MaterialTheme.typography.labelSmall, color = MutedInk
+                            )
+                        }
+                    },
                     navigationIcon = {
-                        if (selected != null) TextButton(onClick = { selected?.let { saveOne(context, novels, it) }; selected = null }) {
-                            Text("‹  Kembali", color = Ink)
+                        if (selected != null || page != StudioPage.HOME) {
+                            TextButton(onClick = {
+                                if (selected != null) selected = null else page = StudioPage.HOME
+                            }) { Text("‹  Kembali", color = Ink) }
                         }
                     },
                     actions = {
-                        if (selected != null) TextButton(onClick = { selected?.let { saveOne(context, novels, it) } }) {
-                            Text("Simpan", fontWeight = FontWeight.Bold, color = Accent)
+                        if (selected != null) {
+                            TextButton(onClick = {
+                                selected?.let { saveOne(context, novels, it) }
+                            }) { Text("Simpan", fontWeight = FontWeight.Bold, color = Accent) }
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Paper)
                 )
             },
+            bottomBar = {
+                if (selected == null) {
+                    NavigationBar(containerColor = CardWhite) {
+                        NavigationBarItem(
+                            selected = page == StudioPage.HOME,
+                            onClick = { page = StudioPage.HOME },
+                            icon = { Text("⌂") }, label = { Text("Beranda") }
+                        )
+                        NavigationBarItem(
+                            selected = page == StudioPage.LIBRARY,
+                            onClick = { page = StudioPage.LIBRARY },
+                            icon = { Text("▤") }, label = { Text("Novel") }
+                        )
+                        NavigationBarItem(
+                            selected = page == StudioPage.SETTINGS,
+                            onClick = { page = StudioPage.SETTINGS },
+                            icon = { Text("⚙") }, label = { Text("AI") }
+                        )
+                    }
+                }
+            },
             floatingActionButton = {
-                if (selected == null) ExtendedFloatingActionButton(
-                    onClick = { newTitle = ""; newSynopsis = ""; newManuscript = ""; createDialog = true },
-                    containerColor = Ink, contentColor = Color.White, shape = RoundedCornerShape(18.dp)
-                ) { Text("+  Novel Baru", fontWeight = FontWeight.Bold) }
+                if (selected == null && (page == StudioPage.HOME || page == StudioPage.LIBRARY)) {
+                    ExtendedFloatingActionButton(
+                        onClick = { startNewNovel() },
+                        containerColor = Ink, contentColor = Color.White,
+                        shape = RoundedCornerShape(18.dp)
+                    ) { Text("+  Novel Baru", fontWeight = FontWeight.Bold) }
+                }
             }
         ) { padding ->
-            if (selected == null) {
-                LibraryScreen(novels, Modifier.padding(padding), onOpen = { selected = it }, onCreate = {
-                    newTitle = ""; newSynopsis = ""; newManuscript = ""; createDialog = true
-                })
-            } else {
+            if (selected != null) {
                 NovelEditor(
                     novel = selected!!, modifier = Modifier.padding(padding),
                     onSave = { updated -> saveOne(context, novels, updated); selected = updated },
-                    onDelete = { id -> novels.removeAll { it.id == id }; saveNovels(context, novels); selected = null }
+                    onDelete = { id ->
+                        novels.removeAll { it.id == id }; saveNovels(context, novels); selected = null
+                    }
                 )
+            } else {
+                when (page) {
+                    StudioPage.HOME -> DashboardScreen(
+                        novels = novels, modifier = Modifier.padding(padding),
+                        onCreate = { startNewNovel() },
+                        onOpenLibrary = { page = StudioPage.LIBRARY },
+                        onOpenNovel = { selected = it },
+                        onNavigate = { page = it }
+                    )
+                    StudioPage.LIBRARY -> LibraryScreen(
+                        novels, Modifier.padding(padding),
+                        onOpen = { selected = it }, onCreate = { startNewNovel() }
+                    )
+                    else -> ModuleScreen(
+                        page = page, modifier = Modifier.padding(padding),
+                        onCreate = { startNewNovel() },
+                        onOpenSettings = { page = StudioPage.SETTINGS }
+                    )
+                }
             }
         }
     }
@@ -114,16 +191,28 @@ fun NovelStudioApp() {
     if (createDialog) AlertDialog(
         onDismissRequest = { createDialog = false },
         title = { Text("Buat proyek novel", fontWeight = FontWeight.Bold) },
-        text = { Column(Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedTextField(newTitle, { newTitle = it }, label = { Text("Judul novel") }, placeholder = { Text("Masukkan judul") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(newSynopsis, { newSynopsis = it }, label = { Text("Sinopsis / premis (opsional)") }, placeholder = { Text("Gambaran cerita novel Anda") }, minLines = 3, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(newManuscript, { newManuscript = it }, label = { Text("Naskah cerita (opsional)") }, placeholder = { Text("Mulai tulis cerita atau bab pertama di sini...") }, minLines = 6, modifier = Modifier.fillMaxWidth())
-        } },
-        confirmButton = { Button(enabled = newTitle.isNotBlank(), onClick = {
-            val now = System.currentTimeMillis()
-            val novel = Novel(now, newTitle.trim(), newSynopsis.trim(), newManuscript.trim(), now)
-            novels.add(0, novel); saveNovels(context, novels); selected = novel; createDialog = false
-        }) { Text("Buat dan Mulai Menulis") } },
+        text = {
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                OutlinedTextField(newTitle, { newTitle = it }, label = { Text("Judul novel") },
+                    placeholder = { Text("Masukkan judul") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(newSynopsis, { newSynopsis = it }, label = { Text("Premis / sinopsis") },
+                    placeholder = { Text("Ceritakan ide dasar novel. AI akan mengembangkannya pada tahap integrasi AI.") },
+                    minLines = 3, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(newManuscript, { newManuscript = it }, label = { Text("Naskah awal (opsional)") },
+                    placeholder = { Text("Naskah yang sudah Anda miliki...") }, minLines = 5, modifier = Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = {
+            Button(enabled = newTitle.isNotBlank(), onClick = {
+                val now = System.currentTimeMillis()
+                val novel = Novel(now, newTitle.trim(), newSynopsis.trim(), newManuscript.trim(), now)
+                novels.add(0, novel); saveNovels(context, novels)
+                selected = novel; createDialog = false
+            }) { Text("Buat Proyek") }
+        },
         dismissButton = { TextButton(onClick = { createDialog = false }) { Text("Batal") } }
     )
 }
@@ -136,90 +225,278 @@ private fun saveOne(context: Context, novels: MutableList<Novel>, novel: Novel) 
 }
 
 @Composable
-private fun LibraryScreen(novels: List<Novel>, modifier: Modifier = Modifier, onOpen: (Novel) -> Unit, onCreate: () -> Unit) {
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+private fun DashboardScreen(
+    novels: List<Novel>, modifier: Modifier,
+    onCreate: () -> Unit, onOpenLibrary: () -> Unit,
+    onOpenNovel: (Novel) -> Unit, onNavigate: (StudioPage) -> Unit
+) {
+    LazyColumn(
+        modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
         item {
-            Column {
-                Text("Ruang Cerita Anda", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = Ink)
-                Spacer(Modifier.height(6.dp))
-                Text("Kelola ide, susun dunia, dan tulis novel dalam satu tempat.", style = MaterialTheme.typography.bodyMedium, color = MutedInk)
-                Spacer(Modifier.height(22.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SummaryTile("PROYEK", novels.size.toString(), Modifier.weight(1f))
-                    SummaryTile("KARAKTER", novels.sumOf { it.manuscript.length }.toString(), Modifier.weight(1f), "Total karakter naskah")
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Ink),
+                shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("DARI IDE MENJADI NOVEL", color = Color(0xFFE7C6A8),
+                        style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    Text("Bangun cerita. Kembangkan dunia. Tulis bersama AI.",
+                        color = Color.White, style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.ExtraBold)
+                    Text("Mulai dari premis sederhana, lalu kembangkan menjadi kerangka dan naskah bab.",
+                        color = Color(0xFFD8DEE8), style = MaterialTheme.typography.bodyMedium)
+                    Button(
+                        onClick = onCreate,
+                        colors = ButtonDefaults.buttonColors(containerColor = Accent),
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("＋  Mulai Novel Baru", color = Color.White, fontWeight = FontWeight.Bold) }
                 }
-                Spacer(Modifier.height(24.dp))
-                Text("Perpustakaan", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Ink)
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SummaryTile("PROYEK NOVEL", novels.size.toString(), Modifier.weight(1f))
+                SummaryTile("KARAKTER NASKAH", novels.sumOf { it.manuscript.length }.toString(),
+                    Modifier.weight(1f), "Total seluruh teks")
+            }
+        }
+        item {
+            SectionHeading("Studio Cerita", "Perangkat untuk membangun novel dari fondasi hingga draf.")
+        }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                FeatureCard("Story Architect", "Kembangkan premis, konflik utama, genre, dan arah cerita.",
+                    "01", onClick = { onNavigate(StudioPage.ARCHITECT) })
+                FeatureCard("Worldbuilding", "Bangun dunia, lokasi, sistem kekuatan, dan aturan cerita.",
+                    "02", onClick = { onNavigate(StudioPage.WORLD) })
+                FeatureCard("Character Studio", "Rancang tokoh, motivasi, hubungan, dan perkembangan karakter.",
+                    "03", onClick = { onNavigate(StudioPage.CHARACTERS) })
+                FeatureCard("Plot Planner", "Susun arc besar, subplot, outline, dan urutan bab.",
+                    "04", onClick = { onNavigate(StudioPage.PLOT) })
+                FeatureCard("AI Chapter Writer", "Hasilkan draf bab berdasarkan outline dan kanon yang disetujui.",
+                    "05", onClick = { onNavigate(StudioPage.CHAPTERS) })
+                FeatureCard("AI Editor", "Paraphrase, perbaiki gaya, dialog, ritme, dan kualitas prosa.",
+                    "06", onClick = { onNavigate(StudioPage.EDITOR) })
+                FeatureCard("Memori & Kanon", "Jaga konsistensi fakta, timeline, dan perkembangan tokoh.",
+                    "07", onClick = { onNavigate(StudioPage.CANON) })
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                SectionHeading("Novel Terakhir", "Lanjutkan proyek yang sedang dikerjakan.")
+                TextButton(onClick = onOpenLibrary) { Text("Lihat semua", color = Accent) }
             }
         }
         if (novels.isEmpty()) item {
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Mulai dari satu cerita.", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Ink)
-                    Text("Buat proyek novel pertama Anda. Judul dan sinopsis bisa diisi sekarang, lalu Anda langsung masuk ke editor.", color = MutedInk)
-                    Button(onClick = onCreate, modifier = Modifier.fillMaxWidth()) { Text("+  Buat Novel Pertama") }
-                }
+            EmptyCard(
+                title = "Belum ada proyek novel",
+                description = "Buat proyek pertama. Anda dapat menyimpan premis dan naskah yang sudah dimiliki.",
+                action = "Buat Novel", onClick = onCreate
+            )
+        } else items(novels.take(3), key = { it.id }) { novel ->
+            NovelCard(novel = novel, onClick = { onOpenNovel(novel) })
+        }
+    }
+}
+
+@Composable
+private fun ModuleScreen(
+    page: StudioPage, modifier: Modifier,
+    onCreate: () -> Unit, onOpenSettings: () -> Unit
+) {
+    val detail = when (page) {
+        StudioPage.ARCHITECT -> "Tempat mengembangkan ide dasar menjadi blueprint cerita: genre, tema, premis, konflik, tujuan tokoh, taruhan, dan arah akhir."
+        StudioPage.WORLD -> "Tempat menyimpan aturan dunia, geografi, sejarah, faksi, lokasi, sistem kultivasi atau sistem kekuatan, serta batasan yang tidak boleh dilanggar cerita."
+        StudioPage.CHARACTERS -> "Tempat membangun profil tokoh, latar belakang, kepribadian, motivasi, tujuan, relasi, rahasia, dan perkembangan karakter."
+        StudioPage.PLOT -> "Tempat merancang arc utama, subplot, urutan peristiwa, outline bab, dan detail adegan sebelum naskah dibuat."
+        StudioPage.CHAPTERS -> "AI Chapter Writer nantinya akan menulis draf bab berdasarkan premis, outline yang disetujui, karakter, dunia, dan kanon proyek."
+        StudioPage.EDITOR -> "AI Editor nantinya dapat melakukan paraphrase, penyuntingan gaya, pemeriksaan dialog, ritme, repetisi, eksposisi, dan kalimat generik."
+        StudioPage.CANON -> "Memori proyek akan menyimpan fakta yang telah disetujui, timeline, kondisi tokoh, hubungan, dan benang cerita agar bab baru tetap konsisten."
+        StudioPage.SETTINGS -> "Pilih penyedia dan model AI untuk tugas yang berbeda. Kunci API akan disimpan secara lokal dan tidak dimasukkan ke repository."
+        else -> "Ruang kerja pengembangan novel."
+    }
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Text(page.title, style = MaterialTheme.typography.headlineMedium,
+            color = Ink, fontWeight = FontWeight.ExtraBold)
+        Text(detail, color = MutedInk, style = MaterialTheme.typography.bodyLarge)
+        Card(colors = CardDefaults.cardColors(containerColor = CardWhite),
+            shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Status pengembangan", fontWeight = FontWeight.Bold, color = Ink)
+                Text(
+                    "Antarmuka dan struktur navigasi modul sedang disiapkan. Mesin AI, penyimpanan khusus modul, dan proses generasi belum diaktifkan pada tahap ini.",
+                    color = MutedInk, style = MaterialTheme.typography.bodyMedium
+                )
+                Text("Tidak ada hasil AI palsu atau konten contoh yang akan dianggap sebagai hasil generasi.",
+                    color = MutedInk, style = MaterialTheme.typography.bodySmall)
             }
-        } else items(novels, key = { it.id }) { novel ->
-            Card(onClick = { onOpen(novel) }, colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text(novel.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Ink)
-                    if (novel.synopsis.isNotBlank()) Text(novel.synopsis, maxLines = 2, color = MutedInk)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(novel.manuscript.length.toString() + " karakter naskah", style = MaterialTheme.typography.labelSmall, color = MutedInk)
-                        Text("Buka editor  ›", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Accent)
-                    }
-                }
+        }
+        if (page == StudioPage.SETTINGS) {
+            Text("Keamanan API", style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold, color = Ink)
+            Text("Jangan pernah membagikan API key melalui chat atau menyimpannya di source code. Pengaturan kredensial akan dibuat di dalam aplikasi pada tahap integrasi AI.",
+                color = MutedInk)
+        }
+        Button(onClick = onCreate, modifier = Modifier.fillMaxWidth()) {
+            Text("Buat / buka proyek novel")
+        }
+        if (page != StudioPage.SETTINGS) {
+            OutlinedButton(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) {
+                Text("Pengaturan AI")
             }
         }
     }
 }
 
 @Composable
-private fun SummaryTile(label: String, value: String, modifier: Modifier = Modifier, caption: String = "Novel tersimpan") {
-    Card(modifier = modifier, colors = CardDefaults.cardColors(containerColor = Color(0xFFEAE4DC)), shape = RoundedCornerShape(18.dp)) {
-        Column(Modifier.padding(16.dp)) {
+private fun LibraryScreen(
+    novels: List<Novel>, modifier: Modifier = Modifier,
+    onOpen: (Novel) -> Unit, onCreate: () -> Unit
+) {
+    LazyColumn(
+        modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Text("Perpustakaan Novel", style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.ExtraBold, color = Ink)
+            Text("Semua proyek tersimpan di perangkat ini.", color = MutedInk)
+        }
+        if (novels.isEmpty()) item {
+            EmptyCard("Belum ada novel", "Buat proyek pertama untuk mulai mengelola cerita.",
+                "Buat Novel", onCreate)
+        } else items(novels, key = { it.id }) { novel ->
+            NovelCard(novel = novel, onClick = { onOpen(novel) })
+        }
+    }
+}
+
+@Composable
+private fun NovelCard(novel: Novel, onClick: () -> Unit) {
+    Card(
+        onClick = onClick, colors = CardDefaults.cardColors(containerColor = CardWhite),
+        shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text(novel.title, style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold, color = Ink)
+            if (novel.synopsis.isNotBlank()) Text(novel.synopsis, maxLines = 2, color = MutedInk)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("${novel.manuscript.length} karakter naskah",
+                    style = MaterialTheme.typography.labelSmall, color = MutedInk)
+                Text("Buka proyek  ›", style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold, color = Accent)
+            }
+        }
+    }
+}
+
+@Composable
+private fun FeatureCard(title: String, description: String, number: String, onClick: () -> Unit) {
+    Card(
+        onClick = onClick, colors = CardDefaults.cardColors(containerColor = CardWhite),
+        shape = RoundedCornerShape(17.dp), modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Surface(color = Color(0xFFEAE4DC), shape = RoundedCornerShape(12.dp)) {
+                Text(number, modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
+                    color = Ink, fontWeight = FontWeight.Bold)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, color = Ink, fontWeight = FontWeight.Bold)
+                Text(description, color = MutedInk, style = MaterialTheme.typography.bodySmall)
+            }
+            Text("›", color = Accent, style = MaterialTheme.typography.headlineSmall)
+        }
+    }
+}
+
+@Composable
+private fun SectionHeading(title: String, subtitle: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(title, style = MaterialTheme.typography.titleLarge, color = Ink, fontWeight = FontWeight.Bold)
+        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MutedInk)
+    }
+}
+
+@Composable
+private fun EmptyCard(title: String, description: String, action: String, onClick: () -> Unit) {
+    Card(colors = CardDefaults.cardColors(containerColor = CardWhite),
+        shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Ink)
+            Text(description, color = MutedInk)
+            Button(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Text(action) }
+        }
+    }
+}
+
+@Composable
+private fun SummaryTile(label: String, value: String, modifier: Modifier = Modifier,
+                        caption: String = "Novel tersimpan") {
+    Card(modifier = modifier, colors = CardDefaults.cardColors(containerColor = Color(0xFFEAE4DC)),
+        shape = RoundedCornerShape(18.dp)) {
+        Column(Modifier.padding(14.dp)) {
             Text(label, style = MaterialTheme.typography.labelSmall, color = MutedInk)
-            Text(value, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = Ink)
+            Text(value, style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.ExtraBold, color = Ink)
             Text(caption, style = MaterialTheme.typography.labelSmall, color = MutedInk)
         }
     }
 }
 
 @Composable
-private fun NovelEditor(novel: Novel, modifier: Modifier = Modifier, onSave: (Novel) -> Unit, onDelete: (Long) -> Unit) {
+private fun NovelEditor(
+    novel: Novel, modifier: Modifier = Modifier,
+    onSave: (Novel) -> Unit, onDelete: (Long) -> Unit
+) {
     var title by remember(novel.id) { mutableStateOf(novel.title) }
     var synopsis by remember(novel.id) { mutableStateOf(novel.synopsis) }
     var manuscript by remember(novel.id) { mutableStateOf(novel.manuscript) }
-    var saveLabel by remember(novel.id) { mutableStateOf("Semua perubahan disimpan otomatis") }
+    var saveLabel by remember(novel.id) { mutableStateOf("Tersimpan di perangkat") }
 
     LaunchedEffect(title, synopsis, manuscript) {
         saveLabel = "Menyimpan perubahan..."
-        delay(600)
+        delay(700)
         onSave(novel.copy(title = title, synopsis = synopsis, manuscript = manuscript))
         saveLabel = "Tersimpan di perangkat"
     }
 
     Column(modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp)) {
-        Text("Detail proyek", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Ink)
+        Text("Detail proyek", style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold, color = Ink)
         Spacer(Modifier.height(10.dp))
-        OutlinedTextField(title, { title = it }, label = { Text("Judul novel") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(title, { title = it }, label = { Text("Judul novel") },
+            modifier = Modifier.fillMaxWidth(), singleLine = true)
         Spacer(Modifier.height(10.dp))
-        OutlinedTextField(synopsis, { synopsis = it }, label = { Text("Sinopsis / premis") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
-        Spacer(Modifier.height(18.dp))
+        OutlinedTextField(synopsis, { synopsis = it }, label = { Text("Premis / sinopsis") },
+            modifier = Modifier.fillMaxWidth(), minLines = 2)
+        Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Naskah cerita", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Ink)
-            Text(manuscript.length.toString() + " karakter", style = MaterialTheme.typography.labelSmall, color = MutedInk)
+            Text("Naskah cerita", style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold, color = Ink)
+            Text("${manuscript.length} karakter", style = MaterialTheme.typography.labelSmall, color = MutedInk)
         }
         Spacer(Modifier.height(8.dp))
-        OutlinedTextField(manuscript, { manuscript = it }, modifier = Modifier.weight(1f).fillMaxWidth(), placeholder = { Text("Mulai tulis bab atau adegan pertama di sini...") }, minLines = 10)
+        OutlinedTextField(
+            manuscript, { manuscript = it },
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            placeholder = { Text("Naskah bab atau adegan...") }, minLines = 10
+        )
         Spacer(Modifier.height(8.dp))
         Text(saveLabel, style = MaterialTheme.typography.labelSmall, color = MutedInk)
         Spacer(Modifier.height(6.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(onClick = { onSave(novel.copy(title = title, synopsis = synopsis, manuscript = manuscript)) }, modifier = Modifier.weight(1f)) {
-                Text("Simpan Sekarang")
-            }
+            Button(onClick = {
+                onSave(novel.copy(title = title, synopsis = synopsis, manuscript = manuscript))
+            }, modifier = Modifier.weight(1f)) { Text("Simpan Sekarang") }
             OutlinedButton(onClick = { onDelete(novel.id) }) { Text("Hapus") }
         }
     }
