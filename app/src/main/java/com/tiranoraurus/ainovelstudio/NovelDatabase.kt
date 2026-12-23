@@ -18,7 +18,7 @@ internal class NovelDatabase(context: Context) :
 
     private val appContext = context.applicationContext
 
-    override fun onCreate(db: SQLiteDatabase) {
+    override fun onConfigure(db: SQLiteDatabase) {\n        super.onConfigure(db)\n        db.setForeignKeyConstraintsEnabled(true)\n    }\n\n    override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """CREATE TABLE projects (
                 id INTEGER PRIMARY KEY NOT NULL,
