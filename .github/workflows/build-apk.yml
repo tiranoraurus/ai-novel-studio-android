@@ -22,16 +22,18 @@ jobs:
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
-          if [ -n "$SIGNING_KEY_BASE64" ]; then
-            echo "$SIGNING_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/ai-novel-studio-signing.p12"
-            echo "SIGNING_STORE_FILE=$RUNNER_TEMP/ai-novel-studio-signing.jks" >> "$GITHUB_ENV"
-            echo "SIGNING_STORE_PASSWORD=$SIGNING_STORE_PASSWORD" >> "$GITHUB_ENV"
-            echo "SIGNING_KEY_ALIAS=$SIGNING_KEY_ALIAS" >> "$GITHUB_ENV"
-            echo "SIGNING_KEY_PASSWORD=$SIGNING_KEY_PASSWORD" >> "$GITHUB_ENV"
-            echo "Stable app signing enabled."
-          else
-            echo "Stable signing secrets are not configured; using the temporary debug certificate."
+          if [ -z "$SIGNING_KEY_BASE64" ] || [ -z "$SIGNING_STORE_PASSWORD" ] || [ -z "$SIGNING_KEY_ALIAS" ] || [ -z "$SIGNING_KEY_PASSWORD" ]; then
+            echo "::error::One or more stable signing secrets are missing."
+            exit 1
           fi
+          STORE_FILE="$RUNNER_TEMP/ai-novel-studio-signing.p12"
+          echo "$SIGNING_KEY_BASE64" | base64 --decode > "$STORE_FILE"
+          keytool -list -storetype PKCS12 -keystore "$STORE_FILE" -storepass "$SIGNING_STORE_PASSWORD" -alias "$SIGNING_KEY_ALIAS" >/dev/null
+          echo "SIGNING_STORE_FILE=$STORE_FILE" >> "$GITHUB_ENV"
+          echo "SIGNING_STORE_PASSWORD=$SIGNING_STORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "SIGNING_KEY_ALIAS=$SIGNING_KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "SIGNING_KEY_PASSWORD=$SIGNING_KEY_PASSWORD" >> "$GITHUB_ENV"
+          echo "Stable app signing enabled and keystore validated."
       - name: Build debug APK
         run: gradle assembleDebug
       - uses: actions/upload-artifact@v4
