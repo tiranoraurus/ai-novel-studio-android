@@ -136,6 +136,7 @@ Still required before release:
 - Add richer scene/arc/subplot planning and structured character/worldbuilding records rather than only project notes.
 - Validate import/export, backup recovery, migration, and long manuscripts on an actual Android device.
 - Add provider-specific compatibility where required and test invalid key, timeout, rate-limit, and network-loss behavior.
+- Verify API-key encryption, task routing, AI draft generation, non-destructive editing, and continuity review with a real provider account (without committing credentials).
 - Run the release checklist below on a clean install and an upgrade install.
 
 Do not label the app feature-complete until all release-gate items are tested and pass.
