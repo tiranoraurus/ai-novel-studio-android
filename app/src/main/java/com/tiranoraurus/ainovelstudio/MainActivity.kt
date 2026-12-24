@@ -352,6 +352,8 @@ private fun AiSettingsScreen(modifier: Modifier = Modifier) {
             color = Ink, fontWeight = FontWeight.ExtraBold)
         Text("Simpan beberapa profil provider/model. Pilih profil aktif sesuai tugas atau biaya; semua kredensial disimpan terenkripsi di perangkat.",
             color = MutedInk)
+        Text("Saat AI digunakan, premis, outline, materi proyek, dan naskah terkait akan dikirim ke provider yang dipilih. Periksa kebijakan privasi provider sebelum mengirim konten.",
+            color = MutedInk, style = MaterialTheme.typography.bodySmall)
         Box {
             TextButton(onClick = { profilesExpanded = true }) {
                 Text(if (profiles.isEmpty()) "Belum ada profil tersimpan" else "Pilih profil tersimpan", color = Accent)
@@ -542,6 +544,7 @@ private fun NovelEditor(
     var generating by remember(novel.id) { mutableStateOf(false) }
     var showMaterials by remember(novel.id) { mutableStateOf(false) }
     var showVersions by remember(novel.id) { mutableStateOf(false) }
+    var confirmDeleteProject by remember(novel.id) { mutableStateOf(false) }
     var versionList by remember(novel.id) { mutableStateOf(emptyList<ManuscriptVersion>()) }
     var worldNotes by remember(novel.id) { mutableStateOf("") }
     var characterNotes by remember(novel.id) { mutableStateOf("") }
@@ -632,6 +635,21 @@ private fun NovelEditor(
         }
         saveLabel = "Tersimpan di perangkat"
     }
+
+    if (confirmDeleteProject) AlertDialog(
+        onDismissRequest = { confirmDeleteProject = false },
+        title = { Text("Hapus proyek novel?") },
+        text = { Text("Semua bab, blueprint, worldbuilding, profil tokoh, kanon, dan riwayat versi proyek ini akan dihapus dari perangkat. Ekspor backup terlebih dahulu jika masih diperlukan.") },
+        confirmButton = {
+            Button(onClick = {
+                confirmDeleteProject = false
+                onDelete(novel.id)
+            }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) {
+                Text("Hapus Permanen")
+            }
+        },
+        dismissButton = { TextButton(onClick = { confirmDeleteProject = false }) { Text("Batal") } }
+    )
 
     if (showVersions) AlertDialog(
         onDismissRequest = { showVersions = false },
@@ -950,7 +968,7 @@ private fun NovelEditor(
                 else onSave(novel.copy(title = title, synopsis = synopsis))
                 saveLabel = "Tersimpan di perangkat"
             }, modifier = Modifier.weight(1f)) { Text("Simpan Sekarang") }
-            OutlinedButton(onClick = { onDelete(novel.id) }) { Text("Hapus Proyek") }
+            OutlinedButton(onClick = { confirmDeleteProject = true }) { Text("Hapus Proyek") }
         }
     }
 }
