@@ -25,8 +25,22 @@ object AiSettingsStore {
     private const val PREFS = "ai_provider_settings"
     private const val KEY_ALIAS = "ai_novel_studio_api_key"
 
+    fun listProfiles(context: Context): List<String> {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val profiles = try { JSONObject(prefs.getString("profiles", "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
+        val names = mutableListOf<String>()
+        val keys = profiles.keys()
+        while (keys.hasNext()) names += keys.next()
+        if (names.isEmpty() && prefs.contains("provider")) {
+            names += prefs.getString("provider", "OpenAI Compatible") ?: "OpenAI Compatible"
+        }
+        return names.sorted()
+    }
+
     fun load(context: Context): AiConfig {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val active = prefs.getString("active_profile", null)
+        if (!active.isNullOrBlank()) loadProfile(context, active)?.let { return it }
         return AiConfig(
             prefs.getString("provider", "OpenAI Compatible") ?: "OpenAI Compatible",
             prefs.getString("endpoint", "https://api.openai.com/v1/chat/completions") ?: "",
@@ -35,13 +49,44 @@ object AiSettingsStore {
         )
     }
 
-    fun save(context: Context, provider: String, endpoint: String, model: String, apiKey: String) {
+    fun loadProfile(context: Context, name: String): AiConfig? {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val editor = prefs.edit()
-            .putString("provider", provider.trim())
+        val profiles = try { JSONObject(prefs.getString("profiles", "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
+        val item = profiles.optJSONObject(name) ?: return null
+        return AiConfig(name, item.optString("endpoint"), item.optString("model"), decrypt(item.optString("encrypted_key")))
+    }
+
+    fun selectProfile(context: Context, name: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("active_profile", name).apply()
+    }
+
+    fun save(context: Context, provider: String, endpoint: String, model: String, apiKey: String) {
+        val name = provider.trim().ifBlank { "OpenAI Compatible" }
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val profiles = try { JSONObject(prefs.getString("profiles", "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
+        val previous = profiles.optJSONObject(name) ?: JSONObject()
+        val encrypted = if (apiKey.isNotBlank()) encrypt(apiKey.trim()) else previous.optString("encrypted_key")
+        profiles.put(name, JSONObject().apply {
+            put("endpoint", endpoint.trim()); put("model", model.trim())
+            put("encrypted_key", encrypted)
+        })
+        prefs.edit()
+            .putString("profiles", profiles.toString())
+            .putString("active_profile", name)
+            .putString("provider", name)
             .putString("endpoint", endpoint.trim())
             .putString("model", model.trim())
-        if (apiKey.isNotBlank()) editor.putString("encrypted_key", encrypt(apiKey.trim()))
+            .putString("encrypted_key", encrypted)
+            .apply()
+    }
+
+    fun clearKey(context: Context, name: String) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val profiles = try { JSONObject(prefs.getString("profiles", "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
+        profiles.optJSONObject(name)?.put("encrypted_key", "")
+        val editor = prefs.edit().putString("profiles", profiles.toString())
+        if (prefs.getString("active_profile", null) == name) editor.putString("encrypted_key", "")
         editor.apply()
     }
 
