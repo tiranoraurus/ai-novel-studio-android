@@ -425,6 +425,12 @@ private fun LibraryScreen(
     novels: List<Novel>, modifier: Modifier = Modifier,
     onOpen: (Novel) -> Unit, onCreate: () -> Unit
 ) {
+    var searchQuery by remember { mutableStateOf("") }
+    var alphabetical by remember { mutableStateOf(false) }
+    val filteredNovels = novels.filter {
+        it.title.contains(searchQuery, ignoreCase = true) ||
+            it.synopsis.contains(searchQuery, ignoreCase = true)
+    }.let { list -> if (alphabetical) list.sortedBy { it.title.lowercase() } else list.sortedByDescending { it.updatedAt } }
     LazyColumn(
         modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 32.dp),
@@ -434,11 +440,18 @@ private fun LibraryScreen(
             Text("Perpustakaan Novel", style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.ExtraBold, color = Ink)
             Text("Semua proyek tersimpan di perangkat ini.", color = MutedInk)
+            OutlinedTextField(searchQuery, { searchQuery = it },
+                label = { Text("Cari judul atau premis") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            TextButton(onClick = { alphabetical = !alphabetical }) {
+                Text(if (alphabetical) "Urutkan: Judul A–Z" else "Urutkan: Terbaru", color = Accent)
+            }
         }
         if (novels.isEmpty()) item {
             EmptyCard("Belum ada novel", "Buat proyek pertama untuk mulai mengelola cerita.",
                 "Buat Novel", onCreate)
-        } else items(novels, key = { it.id }) { novel ->
+        } else if (filteredNovels.isEmpty()) item {
+            EmptyCard("Tidak ada hasil", "Coba kata kunci lain.", "Hapus pencarian", { searchQuery = "" })
+        } else items(filteredNovels, key = { it.id }) { novel ->
             NovelCard(novel = novel, onClick = { onOpen(novel) })
         }
     }
