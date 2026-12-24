@@ -577,6 +577,9 @@ private fun NovelEditor(
                 imported.documents.forEach {
                     database.saveProjectDocument(it.projectId, it.category, it.title, it.content, it.approved)
                 }
+                imported.versions.forEach {
+                    database.createVersion(it.projectId, it.chapterNo, it.title, it.content)
+                }
                 backupStatus = "Proyek berhasil diimpor sebagai proyek baru."
             } catch (error: Exception) {
                 backupStatus = "Impor gagal: ${error.message}"
