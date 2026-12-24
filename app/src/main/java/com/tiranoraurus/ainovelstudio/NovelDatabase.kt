@@ -13,6 +13,10 @@ import org.json.JSONObject
  * Legacy SharedPreferences are intentionally retained. Migration is transactional,
  * creates a readable backup, and records completion only after every row is inserted.
  */
+data class NovelChapter(val id: Long, val projectId: Long, val chapterNo: Int, val title: String, val content: String, val updatedAt: Long)
+data class ManuscriptVersion(val id: Long, val projectId: Long, val chapterNo: Int, val title: String, val content: String, val createdAt: Long)
+data class ProjectDocument(val id: Long, val projectId: Long, val category: String, val title: String, val content: String, val approved: Boolean, val updatedAt: Long)
+
 internal class NovelDatabase(context: Context) :
     SQLiteOpenHelper(context.applicationContext, DATABASE_NAME, null, DATABASE_VERSION) {
 
@@ -46,10 +50,124 @@ internal class NovelDatabase(context: Context) :
         )
         db.execSQL("CREATE INDEX index_chapters_project ON chapters(projectId, chapterNo)")
         db.execSQL("CREATE TABLE metadata (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)")
+        createExtendedTables(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Future schema changes must use explicit, non-destructive migrations.
+        if (oldVersion < 2) createExtendedTables(db)
+    }
+
+    private fun createExtendedTables(db: SQLiteDatabase) {
+        db.execSQL("""CREATE TABLE IF NOT EXISTS versions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            projectId INTEGER NOT NULL,
+            chapterNo INTEGER NOT NULL,
+            title TEXT NOT NULL,
+            content TEXT NOT NULL,
+            createdAt INTEGER NOT NULL,
+            FOREIGN KEY(projectId) REFERENCES projects(id) ON DELETE CASCADE
+        )""".trimIndent())
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_versions_lookup ON versions(projectId, chapterNo, createdAt DESC)")
+        db.execSQL("""CREATE TABLE IF NOT EXISTS project_documents (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            projectId INTEGER NOT NULL,
+            category TEXT NOT NULL,
+            title TEXT NOT NULL,
+            content TEXT NOT NULL DEFAULT '',
+            approved INTEGER NOT NULL DEFAULT 0,
+            updatedAt INTEGER NOT NULL,
+            FOREIGN KEY(projectId) REFERENCES projects(id) ON DELETE CASCADE
+        )""".trimIndent())
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_documents_project ON project_documents(projectId, category, updatedAt DESC)")
+    }
+
+    @Synchronized
+    fun loadChapters(projectId: Long): List<NovelChapter> {
+        val result = mutableListOf<NovelChapter>()
+        readableDatabase.rawQuery(
+            "SELECT id, projectId, chapterNo, title, content, updatedAt FROM chapters WHERE projectId = ? ORDER BY chapterNo",
+            arrayOf(projectId.toString())
+        ).use { cursor ->
+            while (cursor.moveToNext()) result += NovelChapter(
+                cursor.getLong(0), cursor.getLong(1), cursor.getInt(2),
+                cursor.getString(3) ?: "", cursor.getString(4) ?: "", cursor.getLong(5)
+            )
+        }
+        return result
+    }
+
+    @Synchronized
+    fun saveChapter(chapter: NovelChapter) {
+        val values = ContentValues().apply {
+            put("projectId", chapter.projectId); put("chapterNo", chapter.chapterNo)
+            put("title", chapter.title); put("content", chapter.content)
+            put("updatedAt", System.currentTimeMillis())
+        }
+        writableDatabase.insertWithOnConflict("chapters", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    @Synchronized
+    fun deleteChapter(projectId: Long, chapterNo: Int) {
+        writableDatabase.delete("chapters", "projectId = ? AND chapterNo = ?",
+            arrayOf(projectId.toString(), chapterNo.toString()))
+    }
+
+    @Synchronized
+    fun createVersion(projectId: Long, chapterNo: Int, title: String, content: String) {
+        val values = ContentValues().apply {
+            put("projectId", projectId); put("chapterNo", chapterNo)
+            put("title", title); put("content", content); put("createdAt", System.currentTimeMillis())
+        }
+        writableDatabase.insert("versions", null, values)
+    }
+
+    @Synchronized
+    fun loadVersions(projectId: Long, chapterNo: Int): List<ManuscriptVersion> {
+        val result = mutableListOf<ManuscriptVersion>()
+        readableDatabase.rawQuery(
+            "SELECT id, projectId, chapterNo, title, content, createdAt FROM versions WHERE projectId = ? AND chapterNo = ? ORDER BY createdAt DESC",
+            arrayOf(projectId.toString(), chapterNo.toString())
+        ).use { cursor ->
+            while (cursor.moveToNext()) result += ManuscriptVersion(
+                cursor.getLong(0), cursor.getLong(1), cursor.getInt(2),
+                cursor.getString(3) ?: "", cursor.getString(4) ?: "", cursor.getLong(5)
+            )
+        }
+        return result
+    }
+
+    @Synchronized
+    fun saveProjectDocument(projectId: Long, category: String, title: String, content: String, approved: Boolean = false) {
+        val db = writableDatabase
+        val existingId = db.rawQuery(
+            "SELECT id FROM project_documents WHERE projectId = ? AND category = ? AND title = ? LIMIT 1",
+            arrayOf(projectId.toString(), category, title)
+        ).use { if (it.moveToFirst()) it.getLong(0) else null }
+        val values = ContentValues().apply {
+            put("projectId", projectId); put("category", category); put("title", title)
+            put("content", content); put("approved", if (approved) 1 else 0)
+            put("updatedAt", System.currentTimeMillis())
+        }
+        if (existingId == null) db.insert("project_documents", null, values)
+        else db.update("project_documents", values, "id = ?", arrayOf(existingId.toString()))
+    }
+
+    @Synchronized
+    fun loadProjectDocuments(projectId: Long, category: String? = null): List<ProjectDocument> {
+        val result = mutableListOf<ProjectDocument>()
+        val sql = if (category == null)
+            "SELECT id, projectId, category, title, content, approved, updatedAt FROM project_documents WHERE projectId = ? ORDER BY category, updatedAt DESC"
+        else
+            "SELECT id, projectId, category, title, content, approved, updatedAt FROM project_documents WHERE projectId = ? AND category = ? ORDER BY updatedAt DESC"
+        val args = if (category == null) arrayOf(projectId.toString()) else arrayOf(projectId.toString(), category)
+        readableDatabase.rawQuery(sql, args).use { cursor ->
+            while (cursor.moveToNext()) result += ProjectDocument(
+                cursor.getLong(0), cursor.getLong(1), cursor.getString(2) ?: "",
+                cursor.getString(3) ?: "", cursor.getString(4) ?: "",
+                cursor.getInt(5) == 1, cursor.getLong(6)
+            )
+        }
+        return result
     }
 
     @Synchronized
@@ -97,7 +215,8 @@ internal class NovelDatabase(context: Context) :
                     put("synopsis", novel.synopsis)
                     put("updatedAt", novel.updatedAt)
                 }
-                db.insertWithOnConflict("projects", null, projectValues, SQLiteDatabase.CONFLICT_REPLACE)
+                val inserted = db.insertWithOnConflict("projects", null, projectValues, SQLiteDatabase.CONFLICT_IGNORE)
+                if (inserted == -1L) db.update("projects", projectValues, "id = ?", arrayOf(novel.id.toString()))
 
                 val chapterValues = ContentValues().apply {
                     put("projectId", novel.id)
@@ -106,7 +225,12 @@ internal class NovelDatabase(context: Context) :
                     put("content", novel.manuscript)
                     put("updatedAt", novel.updatedAt)
                 }
-                db.insertWithOnConflict("chapters", null, chapterValues, SQLiteDatabase.CONFLICT_REPLACE)
+                val chapterExists = db.rawQuery(
+                    "SELECT id FROM chapters WHERE projectId = ? AND chapterNo = 1",
+                    arrayOf(novel.id.toString())
+                ).use { it.moveToFirst() }
+                if (!chapterExists) db.insert("chapters", null, chapterValues)
+                else db.update("chapters", chapterValues, "projectId = ? AND chapterNo = 1", arrayOf(novel.id.toString()))
             }
             db.setTransactionSuccessful()
         } finally {
@@ -174,7 +298,7 @@ internal class NovelDatabase(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "ai_novel_studio.db"
-        private const val DATABASE_VERSION = 1
+        private const val DATABASE_VERSION = 2
         private const val LEGACY_MIGRATION_KEY = "shared_preferences_migration_v1"
         private const val BACKUP_PREFS = "novel_studio_migration_backup"
         private const val LEGACY_BACKUP_KEY = "legacy_novels_json"
