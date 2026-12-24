@@ -1068,8 +1068,8 @@ private fun NovelEditor(
                         config,
                         "Anda adalah editor kontinuitas novel. Periksa pertentangan fakta, karakter, aturan dunia, urutan kejadian, dan kanon. Jangan menulis ulang naskah.",
                         """
-                        KANON YANG DISETUJUI:
-                        $approvedCanon
+                        FAKTA PROYEK DAN KANON YANG DISETUJUI:
+                        $continuityContext
 
                         OUTLINE BAB:
                         $chapterOutline
