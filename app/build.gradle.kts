@@ -3,6 +3,11 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+val stableSigningStore = System.getenv("SIGNING_STORE_FILE")
+val stableSigningStorePassword = System.getenv("SIGNING_STORE_PASSWORD")
+val stableSigningKeyAlias = System.getenv("SIGNING_KEY_ALIAS")
+val stableSigningKeyPassword = System.getenv("SIGNING_KEY_PASSWORD")
+
 android {
     namespace = "com.tiranoraurus.ainovelstudio"
     compileSdk = 35
@@ -12,6 +17,23 @@ android {
         targetSdk = 35
         versionCode = 2
         versionName = "0.2.0"
+    }
+    signingConfigs {
+        if (!stableSigningStore.isNullOrBlank()) {
+            create("stable") {
+                storeFile = file(stableSigningStore)
+                storePassword = stableSigningStorePassword ?: ""
+                keyAlias = stableSigningKeyAlias ?: "ainovelstudio"
+                keyPassword = stableSigningKeyPassword ?: ""
+            }
+        }
+    }
+    buildTypes {
+        getByName("debug") {
+            if (!stableSigningStore.isNullOrBlank()) {
+                signingConfig = signingConfigs.getByName("stable")
+            }
+        }
     }
     buildFeatures { compose = true }
     compileOptions {
