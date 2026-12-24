@@ -219,6 +219,9 @@ fun HunterApp(sharedText: String?, onShareHandled: () -> Unit) {
                                         .onFailure { error = "Tidak dapat membuka tautan produk." }
                                 }, modifier = Modifier.weight(1f)) { Text("Buka produk") }
                                 OutlinedButton(onClick = { editingId = p.id; editingAt = p.promoAtMillis ?: System.currentTimeMillis() + 86_400_000L }) { Text("Jadwal") }
+                                TextButton(onClick = {
+                                    persist(listOf(p) + products.filterNot { it.id == p.id })
+                                }) { Text("Prioritaskan") }
                                 IconButton(onClick = { cancelPromo(context, p.id); persist(products.filterNot { it.id == p.id }) }) {
                                     Icon(Icons.Default.Delete, contentDescription = "Hapus produk")
                                 }
