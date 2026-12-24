@@ -32,15 +32,34 @@ data class WatchedProduct(
 )
 
 class MainActivity : ComponentActivity() {
+    private var incomingShare by mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { HunterApp() }
+        incomingShare = sharedText(intent)
+        setContent {
+            HunterApp(
+                sharedText = incomingShare,
+                onShareHandled = { incomingShare = null }
+            )
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        incomingShare = sharedText(intent)
+    }
+
+    private fun sharedText(intent: Intent?): String? {
+        if (intent?.action != Intent.ACTION_SEND || intent.type != "text/plain") return null
+        return intent.getStringExtra(Intent.EXTRA_TEXT)
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HunterApp() {
+fun HunterApp(sharedText: String?, onShareHandled: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("rp1_hunter", 0) }
     var products by remember {
@@ -51,6 +70,26 @@ fun HunterApp() {
     var itemPrice by remember { mutableStateOf("") }
     var totalPrice by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
+    var shareNotice by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(sharedText) {
+        val incoming = sharedText?.trim().orEmpty()
+        if (incoming.isNotEmpty()) {
+            val sharedUrl = Regex("https?://[^\\s]+", RegexOption.IGNORE_CASE)
+                .find(incoming)?.value
+                ?.trimEnd('.', ',', ')', ']', '}', '!')
+            if (sharedUrl != null && isShopeeUrl(sharedUrl)) {
+                url = sharedUrl
+                val suggestedName = incoming.replace(sharedUrl, "").trim()
+                name = suggestedName.takeIf { it.isNotBlank() }?.take(100) ?: "Produk dari Shopee"
+                shareNotice = "Tautan diterima dari menu Bagikan. Periksa nama dan tautannya, lalu tekan Simpan produk."
+                error = null
+            } else {
+                error = "Teks yang dibagikan tidak berisi tautan Shopee yang dikenali."
+            }
+            onShareHandled()
+        }
+    }
 
     fun persist(updated: List<WatchedProduct>) {
         products = updated
@@ -81,12 +120,16 @@ fun HunterApp() {
                             Text("Dua target promo", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             Text("• Harga barang tepat Rp1 (ongkir terpisah)")
                             Text("• Total pembayaran tepat Rp1 (termasuk ongkir/biaya)")
-                            Text("Data harga harus diperiksa di aplikasi Shopee sebelum membeli.")
+                            Text("Harga dan total akhir tetap harus diperiksa di aplikasi Shopee.")
                         }
                     }
                 }
                 item {
                     Text("Tambahkan produk incaran", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Cara cepat: buka produk di Shopee, pilih Bagikan, lalu pilih Shopee Rp1 Hunter.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (shareNotice != null) {
+                        Text(shareNotice!!, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+                    }
                     OutlinedTextField(name, { name = it }, label = { Text("Nama produk") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                     OutlinedTextField(url, { url = it }, label = { Text("Tautan produk Shopee") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                     OutlinedTextField(itemPrice, { itemPrice = it.filter(Char::isDigit) }, label = { Text("Harga barang (Rp) — opsional") }, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
@@ -94,13 +137,12 @@ fun HunterApp() {
                     if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
                     Button(
                         onClick = {
-                            val host = runCatching { Uri.parse(url.trim()).host.orEmpty().lowercase() }.getOrDefault("")
                             if (name.isBlank()) error = "Masukkan nama produk."
-                            else if (!(host == "shopee.co.id" || host.endsWith(".shopee.co.id") || host == "shope.ee" || host.endsWith(".shope.ee"))) error = "Masukkan tautan Shopee yang valid."
+                            else if (!isShopeeUrl(url.trim())) error = "Masukkan tautan Shopee yang valid."
                             else {
                                 val p = WatchedProduct(System.currentTimeMillis(), name.trim(), url.trim(), itemPrice.toLongOrNull(), totalPrice.toLongOrNull())
                                 persist(listOf(p) + products)
-                                name = ""; url = ""; itemPrice = ""; totalPrice = ""; error = null
+                                name = ""; url = ""; itemPrice = ""; totalPrice = ""; error = null; shareNotice = null
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
@@ -113,7 +155,7 @@ fun HunterApp() {
                     }
                 }
                 if (products.isEmpty()) {
-                    item { Text("Belum ada produk. Tambahkan tautan produk Shopee untuk mulai mencatat target harga.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    item { Text("Belum ada produk. Bagikan tautan produk dari Shopee atau masukkan tautannya secara manual.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
                 items(products, key = { it.id }) { product ->
                     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
@@ -136,7 +178,7 @@ fun HunterApp() {
                 }
                 item {
                     Text(
-                        "Catatan: versi awal ini menyimpan daftar produk secara lokal dan membuka tautan Shopee. Aplikasi belum membaca Flash Sale atau stok secara otomatis. Pemantauan otomatis hanya dapat ditambahkan melalui sumber data resmi/yang diizinkan Shopee.",
+                        "Batasan: aplikasi belum menemukan Flash Sale atau harga Rp1 secara otomatis dan belum memantau stok. Harga tidak diverifikasi oleh aplikasi. Pemantauan otomatis memerlukan sumber data resmi atau izin yang sesuai. Pembelian tetap dikonfirmasi sendiri oleh pengguna.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -144,6 +186,12 @@ fun HunterApp() {
             }
         }
     }
+}
+
+private fun isShopeeUrl(raw: String): Boolean {
+    val host = runCatching { Uri.parse(raw).host.orEmpty().lowercase() }.getOrDefault("")
+    return host == "shopee.co.id" || host.endsWith(".shopee.co.id") ||
+        host == "shope.ee" || host.endsWith(".shope.ee")
 }
 
 private fun rupiah(value: Long) = "Rp" + "%,d".format(value).replace(',', '.')
