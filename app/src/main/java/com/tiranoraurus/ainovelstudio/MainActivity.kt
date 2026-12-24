@@ -892,7 +892,7 @@ private fun NovelEditor(
         dismissButton = { TextButton(onClick = { showMaterials = false }) { Text("Batal") } }
     )
 
-    Column(modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp)) {
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp)) {
         Text("Detail proyek", style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold, color = Ink)
         Spacer(Modifier.height(8.dp))
@@ -979,7 +979,7 @@ private fun NovelEditor(
         Spacer(Modifier.height(6.dp))
         OutlinedTextField(
             chapterContent, { chapterContent = it },
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth(),
             placeholder = { Text("Mulai menulis bab ini...") }, minLines = 8
         )
         Spacer(Modifier.height(6.dp))
