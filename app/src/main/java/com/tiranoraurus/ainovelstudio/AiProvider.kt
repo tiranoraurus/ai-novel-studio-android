@@ -61,6 +61,18 @@ object AiSettingsStore {
             .putString("active_profile", name).apply()
     }
 
+    fun profileForTask(context: Context, task: String): String? =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("route_$task", null)
+
+    fun setTaskProfile(context: Context, task: String, profile: String?) {
+        val editor = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        if (profile.isNullOrBlank()) editor.remove("route_$task") else editor.putString("route_$task", profile)
+        editor.apply()
+    }
+
+    fun loadForTask(context: Context, task: String): AiConfig =
+        profileForTask(context, task)?.let { loadProfile(context, it) } ?: load(context)
+
     fun save(context: Context, provider: String, endpoint: String, model: String, apiKey: String) {
         val name = provider.trim().ifBlank { "OpenAI Compatible" }
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
