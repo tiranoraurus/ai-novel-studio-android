@@ -66,6 +66,7 @@ fun NovelStudioApp() {
     val context = LocalContext.current
     val novels = remember { mutableStateListOf<Novel>().apply { addAll(loadNovels(context)) } }
     var selected by remember { mutableStateOf<Novel?>(null) }
+    var flushEditor by remember { mutableStateOf<(() -> Unit)?>(null) }
     var page by remember { mutableStateOf(StudioPage.HOME) }
     var createDialog by remember { mutableStateOf(false) }
     var newTitle by remember { mutableStateOf("") }
@@ -97,7 +98,11 @@ fun NovelStudioApp() {
                     navigationIcon = {
                         if (selected != null || page != StudioPage.HOME) {
                             TextButton(onClick = {
-                                if (selected != null) selected = null else page = StudioPage.HOME
+                                if (selected != null) {
+                                    flushEditor?.invoke()
+                                    flushEditor = null
+                                    selected = null
+                                } else page = StudioPage.HOME
                             }) { Text("‹  Kembali", color = Ink) }
                         }
                     },
@@ -141,8 +146,10 @@ fun NovelStudioApp() {
                     novel = selected!!, modifier = Modifier.padding(padding),
                     onSave = { updated -> saveOne(context, novels, updated); selected = updated },
                     onDelete = { id ->
+                        flushEditor = null
                         novels.removeAll { it.id == id }; saveNovels(context, novels); selected = null
-                    }
+                    },
+                    onRegisterFlush = { flushEditor = it }
                 )
             } else {
                 when (page) {
@@ -572,7 +579,8 @@ private fun SummaryTile(label: String, value: String, modifier: Modifier = Modif
 @Composable
 private fun NovelEditor(
     novel: Novel, modifier: Modifier = Modifier,
-    onSave: (Novel) -> Unit, onDelete: (Long) -> Unit
+    onSave: (Novel) -> Unit, onDelete: (Long) -> Unit,
+    onRegisterFlush: (() -> Unit) -> Unit
 ) {
     val context = LocalContext.current
     val database = remember { NovelDatabase(context) }
@@ -620,6 +628,7 @@ private fun NovelEditor(
         else onSave(novel.copy(title = title, synopsis = synopsis))
         saveLabel = "Tersimpan di perangkat"
     }
+    SideEffect { onRegisterFlush { persistCurrentChapter() } }
     var backupStatus by remember(novel.id) { mutableStateOf("") }
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
