@@ -3,6 +3,7 @@ package com.tiranoraurus.shopeerp1hunter
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
@@ -114,6 +115,26 @@ fun HunterApp(sharedText: String?, onShareHandled: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 contentPadding = PaddingValues(bottom = 28.dp, top = 12.dp)
             ) {
+                item {
+                    Card(shape = RoundedCornerShape(18.dp)) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Akses aplikasi Shopee", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text("Tombol ini membuka aplikasi Shopee yang terpasang di HP. Jika Anda sudah login, sesi tetap dikelola oleh Shopee. Rp1 Hunter tidak membaca password, OTP, cookie, voucher pribadi, atau isi akun secara otomatis.")
+                            Button(
+                                onClick = {
+                                    val launchIntent = context.packageManager.getLaunchIntentForPackage("com.shopee.id")
+                                    if (launchIntent == null) {
+                                        Toast.makeText(context, "Aplikasi Shopee tidak ditemukan. Pastikan Shopee sudah terpasang.", Toast.LENGTH_LONG).show()
+                                    } else {
+                                        runCatching { context.startActivity(launchIntent) }
+                                            .onFailure { Toast.makeText(context, "Shopee tidak dapat dibuka.", Toast.LENGTH_LONG).show() }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Buka aplikasi Shopee") }
+                        }
+                    }
+                }
                 item {
                     Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
