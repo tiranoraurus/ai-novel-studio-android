@@ -24,3 +24,5 @@ gradle assembleDebug
 
 APK output:
 `app/build/outputs/apk/debug/app-debug.apk`
+
+The Android SDK setup in the workflow uses the SDK already present on GitHub's Ubuntu runner.
