@@ -184,6 +184,26 @@ fun HunterApp(sharedText: String?, onShareHandled: () -> Unit) {
                             Text(product.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                             Text("Harga barang: ${product.itemPrice?.let { rupiah(it) } ?: "belum dicatat"}")
                             Text("Total pembayaran: ${product.totalPrice?.let { rupiah(it) } ?: "belum dicatat"}")
+                            Text(
+                                "Target harga barang Rp1: " + when (product.itemPrice) {
+                                    1L -> "COCOK — harga barang tepat Rp1"
+                                    null -> "BELUM DIPERIKSA"
+                                    else -> "TIDAK COCOK"
+                                },
+                                color = if (product.itemPrice == 1L) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = if (product.itemPrice == 1L) FontWeight.Bold else FontWeight.Normal
+                            )
+                            Text(
+                                "Target total akhir Rp1: " + when (product.totalPrice) {
+                                    1L -> "COCOK — total pembayaran tepat Rp1"
+                                    null -> "BELUM DIPERIKSA"
+                                    else -> "TIDAK COCOK"
+                                },
+                                color = if (product.totalPrice == 1L) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = if (product.totalPrice == 1L) FontWeight.Bold else FontWeight.Normal
+                            )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(onClick = {
                                     runCatching {
