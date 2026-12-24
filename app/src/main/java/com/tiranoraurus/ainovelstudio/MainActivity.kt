@@ -509,7 +509,22 @@ private fun NovelEditor(
     var chapterOutline by remember(novel.id) { mutableStateOf("") }
     var aiStatus by remember(novel.id) { mutableStateOf("") }
     var generating by remember(novel.id) { mutableStateOf(false) }
+    var showMaterials by remember(novel.id) { mutableStateOf(false) }
+    var worldNotes by remember(novel.id) { mutableStateOf("") }
+    var characterNotes by remember(novel.id) { mutableStateOf("") }
+    var canonNotes by remember(novel.id) { mutableStateOf("") }
+    var blueprintNotes by remember(novel.id) { mutableStateOf("") }
+    var canonApproved by remember(novel.id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(novel.id) {
+        val docs = database.loadProjectDocuments(novel.id)
+        worldNotes = docs.firstOrNull { it.category == "world" }?.content.orEmpty()
+        characterNotes = docs.firstOrNull { it.category == "characters" }?.content.orEmpty()
+        canonNotes = docs.firstOrNull { it.category == "canon" }?.content.orEmpty()
+        blueprintNotes = docs.firstOrNull { it.category == "blueprint" }?.content.orEmpty()
+        canonApproved = docs.firstOrNull { it.category == "canon" }?.approved ?: false
+    }
 
     LaunchedEffect(selectedChapterNo) {
         val chapter = database.loadChapters(novel.id).firstOrNull { it.chapterNo == selectedChapterNo }
@@ -544,6 +559,42 @@ private fun NovelEditor(
         }
         saveLabel = "Tersimpan di perangkat"
     }
+
+    if (showMaterials) AlertDialog(
+        onDismissRequest = { showMaterials = false },
+        title = { Text("Materi dan memori proyek") },
+        text = {
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedTextField(blueprintNotes, { blueprintNotes = it },
+                    label = { Text("Blueprint / arah cerita") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+                OutlinedTextField(worldNotes, { worldNotes = it },
+                    label = { Text("Worldbuilding dan aturan dunia") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+                OutlinedTextField(characterNotes, { characterNotes = it },
+                    label = { Text("Profil tokoh dan relasi") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+                OutlinedTextField(canonNotes, { canonNotes = it },
+                    label = { Text("Fakta kanon") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Checkbox(checked = canonApproved, onCheckedChange = { canonApproved = it })
+                    Text("Saya menyetujui fakta kanon ini untuk menjadi acuan AI.")
+                }
+                Text("Materi disimpan lokal. Hanya kanon yang disetujui yang akan dikirim sebagai konteks AI.",
+                    color = MutedInk, style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                database.saveProjectDocument(novel.id, "blueprint", "Blueprint", blueprintNotes)
+                database.saveProjectDocument(novel.id, "world", "Worldbuilding", worldNotes)
+                database.saveProjectDocument(novel.id, "characters", "Karakter", characterNotes)
+                database.saveProjectDocument(novel.id, "canon", "Kanon", canonNotes, canonApproved)
+                showMaterials = false
+            }) { Text("Simpan Materi") }
+        },
+        dismissButton = { TextButton(onClick = { showMaterials = false }) { Text("Batal") } }
+    )
 
     Column(modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp)) {
         Text("Detail proyek", style = MaterialTheme.typography.titleLarge,
@@ -613,6 +664,8 @@ private fun NovelEditor(
             val userPrompt = """
                 Judul novel: $title
                 Premis: $synopsis
+                Blueprint:
+                $blueprint
                 Dunia dan aturan:
                 $world
                 Tokoh:
