@@ -3,6 +3,8 @@ package com.tiranoraurus.ainovelstudio
 import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -518,6 +520,38 @@ private fun NovelEditor(
     var blueprintNotes by remember(novel.id) { mutableStateOf("") }
     var canonApproved by remember(novel.id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    var backupStatus by remember(novel.id) { mutableStateOf("") }
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            try {
+                context.contentResolver.openOutputStream(uri)?.use {
+                    it.write(ProjectBackup.exportJson(novel, database).toByteArray(Charsets.UTF_8))
+                } ?: throw IllegalStateException("File tujuan tidak dapat dibuka.")
+                backupStatus = "Backup proyek berhasil diekspor."
+            } catch (error: Exception) {
+                backupStatus = "Ekspor gagal: ${error.message}"
+            }
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            try {
+                val imported = ProjectBackup.readImport(context, uri)
+                onSave(imported.novel)
+                imported.chapters.forEach { database.saveChapter(it) }
+                imported.documents.forEach {
+                    database.saveProjectDocument(it.projectId, it.category, it.title, it.content, it.approved)
+                }
+                backupStatus = "Proyek berhasil diimpor sebagai proyek baru."
+            } catch (error: Exception) {
+                backupStatus = "Impor gagal: ${error.message}"
+            }
+        }
+    }
 
     LaunchedEffect(novel.id) {
         val docs = database.loadProjectDocuments(novel.id)
