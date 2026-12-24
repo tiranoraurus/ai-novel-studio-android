@@ -867,6 +867,7 @@ private fun NovelEditor(
         OutlinedButton(enabled = !generating && chapterContent.isBlank(), onClick = {
             val config = AiSettingsStore.load(context)
             val documents = database.loadProjectDocuments(novel.id)
+            val blueprint = documents.filter { it.category == "blueprint" }.joinToString("\\n") { it.content }
             val world = documents.filter { it.category == "world" }.joinToString("\\n") { it.content }
             val characters = documents.filter { it.category == "characters" }.joinToString("\\n") { it.content }
             val canon = documents.filter { it.category == "canon" && it.approved }.joinToString("\\n") { it.content }
