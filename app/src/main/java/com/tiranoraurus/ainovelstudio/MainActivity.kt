@@ -339,6 +339,8 @@ private fun AiSettingsScreen(modifier: Modifier = Modifier) {
     var model by remember { mutableStateOf(initial.model) }
     var apiKey by remember { mutableStateOf(initial.apiKey) }
     var status by remember { mutableStateOf("Kunci API disimpan terenkripsi di perangkat.") }
+    var profiles by remember { mutableStateOf(AiSettingsStore.listProfiles(context)) }
+    var profilesExpanded by remember { mutableStateOf(false) }
     var testing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
@@ -348,8 +350,27 @@ private fun AiSettingsScreen(modifier: Modifier = Modifier) {
     ) {
         Text("Pengaturan AI", style = MaterialTheme.typography.headlineMedium,
             color = Ink, fontWeight = FontWeight.ExtraBold)
-        Text("Gunakan provider yang kompatibel dengan format OpenAI Chat Completions. AI bersifat opsional; penulisan lokal tetap tersedia tanpa API key.",
+        Text("Simpan beberapa profil provider/model. Pilih profil aktif sesuai tugas atau biaya; semua kredensial disimpan terenkripsi di perangkat.",
             color = MutedInk)
+        Box {
+            TextButton(onClick = { profilesExpanded = true }) {
+                Text(if (profiles.isEmpty()) "Belum ada profil tersimpan" else "Pilih profil tersimpan", color = Accent)
+            }
+            DropdownMenu(expanded = profilesExpanded, onDismissRequest = { profilesExpanded = false }) {
+                profiles.forEach { name ->
+                    DropdownMenuItem(text = { Text(name) }, onClick = {
+                        val config = AiSettingsStore.loadProfile(context, name)
+                        if (config != null) {
+                            provider = config.provider; endpoint = config.endpoint
+                            model = config.model; apiKey = config.apiKey
+                            AiSettingsStore.selectProfile(context, name)
+                            status = "Profil $name aktif."
+                        }
+                        profilesExpanded = false
+                    })
+                }
+            }
+        }
         OutlinedTextField(provider, { provider = it }, label = { Text("Nama provider") },
             modifier = Modifier.fillMaxWidth(), singleLine = true)
         OutlinedTextField(endpoint, { endpoint = it },
@@ -366,8 +387,14 @@ private fun AiSettingsScreen(modifier: Modifier = Modifier) {
             color = MutedInk, style = MaterialTheme.typography.bodySmall)
         Button(onClick = {
             AiSettingsStore.save(context, provider, endpoint, model, apiKey)
-            status = "Pengaturan tersimpan di perangkat."
-        }, modifier = Modifier.fillMaxWidth()) { Text("Simpan Pengaturan") }
+            profiles = AiSettingsStore.listProfiles(context)
+            status = "Profil $provider tersimpan dan aktif di perangkat."
+        }, modifier = Modifier.fillMaxWidth()) { Text("Simpan Profil Provider") }
+        TextButton(onClick = {
+            AiSettingsStore.clearKey(context, provider)
+            apiKey = ""
+            status = "API key profil ini dihapus dari penyimpanan lokal."
+        }) { Text("Hapus API key profil ini", color = MutedInk) }
         OutlinedButton(enabled = !testing, onClick = {
             AiSettingsStore.save(context, provider, endpoint, model, apiKey)
             testing = true
