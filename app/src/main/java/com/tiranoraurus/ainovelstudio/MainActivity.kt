@@ -600,7 +600,10 @@ private fun NovelEditor(
     var confirmDeleteProject by remember(novel.id) { mutableStateOf(false) }
     var versionList by remember(novel.id) { mutableStateOf(emptyList<ManuscriptVersion>()) }
     var worldNotes by remember(novel.id) { mutableStateOf("") }
+    var worldDraft by remember(novel.id) { mutableStateOf("") }
     var characterNotes by remember(novel.id) { mutableStateOf("") }
+    var characterDraft by remember(novel.id) { mutableStateOf("") }
+    var generatingMaterials by remember(novel.id) { mutableStateOf(false) }
     var canonNotes by remember(novel.id) { mutableStateOf("") }
     var blueprintNotes by remember(novel.id) { mutableStateOf("") }
     var blueprintDraft by remember(novel.id) { mutableStateOf("") }
@@ -798,8 +801,64 @@ private fun NovelEditor(
                 }
                 OutlinedTextField(worldNotes, { worldNotes = it },
                     label = { Text("Worldbuilding dan aturan dunia") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+                OutlinedButton(enabled = !generatingMaterials, onClick = {
+                    generatingMaterials = true
+                    scope.launch {
+                        try {
+                            worldDraft = AiClient.chat(
+                                AiSettingsStore.loadForTask(context, "architect"),
+                                "Anda adalah perancang dunia fiksi profesional. Rancang setting yang orisinal, koheren, rinci, dan memiliki aturan internal yang konsisten.",
+                                """
+                                Judul novel: ${novel.title}
+                                Premis: ${novel.synopsis}
+                                Blueprint: $blueprintNotes
+                                Susun worldbuilding meliputi kosmologi, geografi, sejarah, wilayah, faksi, budaya, ekonomi, aturan kekuatan/kultivasi, batasan, dan konsekuensi. Sesuaikan dengan genre dan hindari kontradiksi.
+                                """.trimIndent()
+                            )
+                        } catch (error: Exception) { worldDraft = "Gagal: ${error.message}" }
+                        finally { generatingMaterials = false }
+                    }
+                }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (generatingMaterials) "AI sedang merancang..." else "Kembangkan Worldbuilding dengan AI")
+                }
+                if (worldDraft.isNotBlank()) {
+                    OutlinedTextField(worldDraft, { worldDraft = it },
+                        label = { Text("Draf worldbuilding AI") }, modifier = Modifier.fillMaxWidth(), minLines = 4)
+                    TextButton(onClick = {
+                        if (!worldDraft.startsWith("Gagal:")) worldNotes = worldDraft
+                        worldDraft = ""
+                    }) { Text("Gunakan draf dunia") }
+                }
                 OutlinedTextField(characterNotes, { characterNotes = it },
                     label = { Text("Profil tokoh dan relasi") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+                OutlinedButton(enabled = !generatingMaterials, onClick = {
+                    generatingMaterials = true
+                    scope.launch {
+                        try {
+                            characterDraft = AiClient.chat(
+                                AiSettingsStore.loadForTask(context, "architect"),
+                                "Anda adalah character designer novel profesional. Buat tokoh multidimensi dengan motivasi, kontradiksi, relasi, dan perkembangan yang masuk akal.",
+                                """
+                                Judul novel: ${novel.title}
+                                Premis: ${novel.synopsis}
+                                Blueprint: $blueprintNotes
+                                Rancang protagonis, antagonis, tokoh pendukung, tujuan, motivasi, ketakutan, kelemahan, rahasia, relasi, konflik antartokoh, dan lintasan perkembangan. Berikan nama yang khas dan tidak generik.
+                                """.trimIndent()
+                            )
+                        } catch (error: Exception) { characterDraft = "Gagal: ${error.message}" }
+                        finally { generatingMaterials = false }
+                    }
+                }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (generatingMaterials) "AI sedang merancang..." else "Rancang Tokoh dengan AI")
+                }
+                if (characterDraft.isNotBlank()) {
+                    OutlinedTextField(characterDraft, { characterDraft = it },
+                        label = { Text("Draf profil tokoh AI") }, modifier = Modifier.fillMaxWidth(), minLines = 4)
+                    TextButton(onClick = {
+                        if (!characterDraft.startsWith("Gagal:")) characterNotes = characterDraft
+                        characterDraft = ""
+                    }) { Text("Gunakan draf tokoh") }
+                }
                 OutlinedTextField(canonNotes, { canonNotes = it },
                     label = { Text("Fakta kanon") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
