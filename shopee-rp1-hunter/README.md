@@ -1,34 +1,20 @@
 # Shopee Rp1 Hunter (Android)
 
-## Version 0.4.0
-- Shows separate exact-match results for the manually recorded item price (Rp1) and final payable total (Rp1).
-- Clearly marks missing price checks as not yet verified; it does not infer or fetch checkout prices.
+## Version 0.5.0
+- Multiple product targets stored locally on the phone.
+- Optional date and time for each product promotion.
+- Android notifications at user-entered times; schedules are restored after device reboot.
+- Tapping a notification opens the saved product link.
+- Previous saved product data remains readable; schedule is optional.
+- Separate manual checks for item price Rp1 and final payable total Rp1.
 
-## Version 0.3.0
-- Adds a button to launch the installed Shopee Android app (`com.shopee.id`).
-- The user's existing login session remains inside Shopee; this app does not inspect login state or read private account data.
-- Keeps product handoff through Android Share and manual product/total price recording.
+## Privacy and separation
+The app is isolated on branch `shopee-rp1-hunter` and under `shopee-rp1-hunter/`. It does not change AI Novel Studio on `main`. Product records and schedules are stored locally. The app does not collect Shopee passwords, OTPs, session cookies, or read private account/voucher data.
 
-Standalone Android app for personal use. The app is isolated on the `shopee-rp1-hunter` branch and under `shopee-rp1-hunter/`; it does not modify AI Novel Studio source on the main branch.
-
-## Version 0.2.0
-- Indonesian-language Android interface.
-- Local product watchlist stored on-device using SharedPreferences.
-- Accepts a product URL shared from Shopee or a browser through Android's Share menu.
-- Validates that the shared or manually entered URL uses a Shopee domain.
-- Opens saved product links using Android's normal app-link handling.
-- Records a manually verified item price and final payable total.
-- Keeps two separate Rp1 targets: item price Rp1 with shipping separate, and final payable total Rp1 including shipping/fees.
-
-## Limitations and safety
-This version does **not** automatically search all Shopee Flash Sale products, scrape Shopee, monitor stock in the background, read account/voucher data, detect whether the user is logged in, or verify the checkout total. Shopee Open Platform documentation found during research primarily describes seller/shop integrations and does not establish buyer-account access to personal Flash Sale or voucher data. Any future account authorization must use an approved Shopee flow and explicitly granted scopes. The app will not collect passwords, OTPs, or session cookies. Those capabilities require a documented, authorized data source or official integration. No password, OTP, or session cookie is collected. Purchases remain under the user's manual control.
+## Important limitations
+This is a scheduled watchlist and quick-launch assistant, not an automatic Shopee scanner. It does not discover Flash Sale campaigns, read live prices or stock, inspect personal vouchers, verify checkout eligibility, or buy items. The user must share or enter product links and promotion times, verify prices and final checkout totals in Shopee, and manually confirm purchases. Android battery controls and notification permissions may affect delivery. Notifications are scheduled with Android's inexact allow-while-idle alarm and are not guaranteed at the exact second.
 
 ## Build
 GitHub Actions workflow: `.github/workflows/shopee-rp1-hunter-android.yml`
-
-Build command:
-```bash
-gradle assembleDebug
-```
-
+Build command: `gradle assembleDebug`
 APK output: `app/build/outputs/apk/debug/app-debug.apk`
