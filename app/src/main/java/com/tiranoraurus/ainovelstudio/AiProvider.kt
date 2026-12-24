@@ -52,8 +52,17 @@ object AiSettingsStore {
     fun loadProfile(context: Context, name: String): AiConfig? {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val profiles = try { JSONObject(prefs.getString("profiles", "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
-        val item = profiles.optJSONObject(name) ?: return null
-        return AiConfig(name, item.optString("endpoint"), item.optString("model"), decrypt(item.optString("encrypted_key")))
+        val item = profiles.optJSONObject(name)
+        if (item != null) {
+            return AiConfig(name, item.optString("endpoint"), item.optString("model"), decrypt(item.optString("encrypted_key")))
+        }
+        if (prefs.getString("provider", null) == name) {
+            return AiConfig(name,
+                prefs.getString("endpoint", "") ?: "",
+                prefs.getString("model", "") ?: "",
+                decrypt(prefs.getString("encrypted_key", null)))
+        }
+        return null
     }
 
     fun selectProfile(context: Context, name: String) {
