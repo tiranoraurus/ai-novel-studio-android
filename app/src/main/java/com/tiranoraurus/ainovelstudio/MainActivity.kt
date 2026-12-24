@@ -503,6 +503,7 @@ private fun NovelEditor(
         }
     }
     var selectedChapterNo by remember(novel.id) { mutableIntStateOf(1) }
+    var loadedChapterNo by remember(novel.id) { mutableIntStateOf(1) }
     var title by remember(novel.id) { mutableStateOf(novel.title) }
     var synopsis by remember(novel.id) { mutableStateOf(novel.synopsis) }
     var chapterTitle by remember(novel.id) { mutableStateOf(chapters.first().title) }
@@ -566,6 +567,7 @@ private fun NovelEditor(
     }
 
     LaunchedEffect(selectedChapterNo) {
+        loadedChapterNo = -1
         val chapter = database.loadChapters(novel.id).firstOrNull { it.chapterNo == selectedChapterNo }
             ?: chapters.firstOrNull { it.chapterNo == selectedChapterNo }
         if (chapter != null) {
@@ -574,9 +576,11 @@ private fun NovelEditor(
         }
         chapterOutline = database.loadProjectDocuments(novel.id, "outline")
             .firstOrNull { it.title == "Bab $selectedChapterNo" }?.content.orEmpty()
+        loadedChapterNo = selectedChapterNo
     }
 
-    LaunchedEffect(title, synopsis, chapterTitle, chapterContent, selectedChapterNo, chapterOutline) {
+    LaunchedEffect(title, synopsis, chapterTitle, chapterContent, selectedChapterNo, chapterOutline, loadedChapterNo) {
+        if (loadedChapterNo != selectedChapterNo) return@LaunchedEffect
         saveLabel = "Menyimpan perubahan..."
         delay(800)
         val previous = database.loadChapters(novel.id).firstOrNull { it.chapterNo == selectedChapterNo }
