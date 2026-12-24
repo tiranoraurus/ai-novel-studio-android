@@ -174,7 +174,8 @@ fun HunterApp(sharedText: String?, onShareHandled: () -> Unit) {
                             Text("Aplikasi menyimpan target dan mengingatkan Anda. Checkout dan pembayaran tetap dilakukan sendiri di Shopee.")
                         }
                     }
-                }                item {
+                }
+                item {
                     Text("Tambah target produk", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text("Untuk menambah banyak produk: buka produk di Shopee → Bagikan → pilih Shopee Rp1 Hunter.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (shareNotice != null) Text(shareNotice!!, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
