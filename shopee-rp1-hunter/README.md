@@ -1,5 +1,9 @@
 # Shopee Rp1 Hunter (Android)
 
+## Version 0.4.0
+- Shows separate exact-match results for the manually recorded item price (Rp1) and final payable total (Rp1).
+- Clearly marks missing price checks as not yet verified; it does not infer or fetch checkout prices.
+
 ## Version 0.3.0
 - Adds a button to launch the installed Shopee Android app (`com.shopee.id`).
 - The user's existing login session remains inside Shopee; this app does not inspect login state or read private account data.
