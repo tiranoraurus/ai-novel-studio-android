@@ -607,6 +607,18 @@ private fun NovelEditor(
     var generatingBlueprint by remember(novel.id) { mutableStateOf(false) }
     var canonApproved by remember(novel.id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    fun persistCurrentChapter() {
+        val previous = database.loadChapters(novel.id).firstOrNull { it.chapterNo == selectedChapterNo }
+        if (previous != null && previous.content != chapterContent && previous.content.isNotBlank()) {
+            database.createVersion(novel.id, selectedChapterNo, previous.title, previous.content)
+        }
+        database.saveChapter(NovelChapter(previous?.id ?: 0L, novel.id, selectedChapterNo,
+            chapterTitle.ifBlank { "Bab $selectedChapterNo" }, chapterContent, System.currentTimeMillis()))
+        database.saveProjectDocument(novel.id, "outline", "Bab $selectedChapterNo", chapterOutline)
+        if (selectedChapterNo == 1) onSave(novel.copy(title = title, synopsis = synopsis, manuscript = chapterContent))
+        else onSave(novel.copy(title = title, synopsis = synopsis))
+        saveLabel = "Tersimpan di perangkat"
+    }
     var backupStatus by remember(novel.id) { mutableStateOf("") }
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -824,6 +836,7 @@ private fun NovelEditor(
             Text("Daftar bab", style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold, color = Ink)
             TextButton(onClick = {
+                persistCurrentChapter()
                 val nextNo = (chapters.maxOfOrNull { it.chapterNo } ?: 0) + 1
                 val newChapter = NovelChapter(0L, novel.id, nextNo, "Bab $nextNo", "", System.currentTimeMillis())
                 database.saveChapter(newChapter)
@@ -839,7 +852,10 @@ private fun NovelEditor(
                         Text("Bab ${chapter.chapterNo}")
                     }
                 } else {
-                    OutlinedButton(onClick = { selectedChapterNo = chapter.chapterNo }) {
+                    OutlinedButton(onClick = {
+                        persistCurrentChapter()
+                        selectedChapterNo = chapter.chapterNo
+                    }) {
                         Text("Bab ${chapter.chapterNo}")
                     }
                 }
@@ -1010,17 +1026,8 @@ private fun NovelEditor(
             Text(if (generating) "AI sedang menulis..." else "✦ Tulis Bab dengan AI")
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(onClick = {
-                val previous = database.loadChapters(novel.id).firstOrNull { it.chapterNo == selectedChapterNo }
-                if (previous != null && previous.content != chapterContent && previous.content.isNotBlank()) {
-                    database.createVersion(novel.id, selectedChapterNo, previous.title, previous.content)
-                }
-                database.saveChapter(NovelChapter(previous?.id ?: 0L, novel.id, selectedChapterNo,
-                    chapterTitle, chapterContent, System.currentTimeMillis()))
-                if (selectedChapterNo == 1) onSave(novel.copy(title = title, synopsis = synopsis, manuscript = chapterContent))
-                else onSave(novel.copy(title = title, synopsis = synopsis))
-                saveLabel = "Tersimpan di perangkat"
-            }, modifier = Modifier.weight(1f)) { Text("Simpan Sekarang") }
+            Button(onClick = { persistCurrentChapter() },
+                modifier = Modifier.weight(1f)) { Text("Simpan Sekarang") }
             OutlinedButton(onClick = { confirmDeleteProject = true }) { Text("Hapus Proyek") }
         }
     }
