@@ -519,6 +519,8 @@ private fun NovelEditor(
     var characterNotes by remember(novel.id) { mutableStateOf("") }
     var canonNotes by remember(novel.id) { mutableStateOf("") }
     var blueprintNotes by remember(novel.id) { mutableStateOf("") }
+    var blueprintDraft by remember(novel.id) { mutableStateOf("") }
+    var generatingBlueprint by remember(novel.id) { mutableStateOf(false) }
     var canonApproved by remember(novel.id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var backupStatus by remember(novel.id) { mutableStateOf("") }
@@ -643,6 +645,40 @@ private fun NovelEditor(
             ) {
                 OutlinedTextField(blueprintNotes, { blueprintNotes = it },
                     label = { Text("Blueprint / arah cerita") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+                OutlinedButton(enabled = !generatingBlueprint, onClick = {
+                    val config = AiSettingsStore.load(context)
+                    generatingBlueprint = true
+                    scope.launch {
+                        try {
+                            blueprintDraft = AiClient.chat(
+                                config,
+                                "Anda adalah story architect dan editor pengembangan novel. Susun blueprint terstruktur dalam bahasa Indonesia, mendalam, logis, dan dapat dipakai sebagai acuan penulisan jangka panjang.",
+                                """
+                                Judul: ${novel.title}
+                                Premis awal: ${novel.synopsis}
+                                Catatan dunia: $worldNotes
+                                Catatan tokoh: $characterNotes
+
+                                Buat blueprint berisi genre dan subgenre, tema, janji cerita, premis yang dipertajam, konflik utama, tujuan dan taruhan protagonis, antagonisme, struktur perkembangan, arah akhir, serta risiko inkonsistensi.
+                                """.trimIndent()
+                            )
+                        } catch (error: Exception) {
+                            blueprintDraft = "Gagal membuat blueprint: ${error.message}"
+                        } finally { generatingBlueprint = false }
+                    }
+                }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (generatingBlueprint) "Sedang mengembangkan..." else "Kembangkan Blueprint dengan AI")
+                }
+                if (blueprintDraft.isNotBlank()) {
+                    OutlinedTextField(blueprintDraft, { blueprintDraft = it },
+                        label = { Text("Draf blueprint AI — periksa sebelum digunakan") },
+                        modifier = Modifier.fillMaxWidth(), minLines = 5)
+                    TextButton(onClick = {
+                        if (blueprintDraft.startsWith("Gagal membuat blueprint:")) return@TextButton
+                        blueprintNotes = blueprintDraft
+                        blueprintDraft = ""
+                    }) { Text("Gunakan hasil blueprint") }
+                }
                 OutlinedTextField(worldNotes, { worldNotes = it },
                     label = { Text("Worldbuilding dan aturan dunia") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
                 OutlinedTextField(characterNotes, { characterNotes = it },
