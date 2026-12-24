@@ -613,6 +613,9 @@ private fun NovelEditor(
     var canonNotes by remember(novel.id) { mutableStateOf("") }
     var blueprintNotes by remember(novel.id) { mutableStateOf("") }
     var blueprintDraft by remember(novel.id) { mutableStateOf("") }
+    var plotNotes by remember(novel.id) { mutableStateOf("") }
+    var plotDraft by remember(novel.id) { mutableStateOf("") }
+    var generatingPlot by remember(novel.id) { mutableStateOf(false) }
     var generatingBlueprint by remember(novel.id) { mutableStateOf(false) }
     var canonApproved by remember(novel.id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -675,6 +678,7 @@ private fun NovelEditor(
         characterNotes = docs.firstOrNull { it.category == "characters" }?.content.orEmpty()
         canonNotes = docs.firstOrNull { it.category == "canon" }?.content.orEmpty()
         blueprintNotes = docs.firstOrNull { it.category == "blueprint" }?.content.orEmpty()
+        plotNotes = docs.firstOrNull { it.category == "plot" }?.content.orEmpty()
         canonApproved = docs.firstOrNull { it.category == "canon" }?.approved ?: false
     }
 
@@ -810,6 +814,37 @@ private fun NovelEditor(
                         blueprintDraft = ""
                     }) { Text("Gunakan hasil blueprint") }
                 }
+                OutlinedTextField(plotNotes, { plotNotes = it },
+                    label = { Text("Arc besar, subplot, dan alur jangka panjang") },
+                    modifier = Modifier.fillMaxWidth(), minLines = 3)
+                OutlinedButton(enabled = !generatingPlot, onClick = {
+                    generatingPlot = true
+                    scope.launch {
+                        try {
+                            plotDraft = AiClient.chat(
+                                AiSettingsStore.loadForTask(context, "planner"),
+                                "Anda adalah showrunner dan perancang struktur serial novel. Susun arsitektur plot jangka panjang yang koheren, berlapis, dan memiliki payoff.",
+                                """
+                                Judul: ${novel.title}
+                                Premis: ${novel.synopsis}
+                                Blueprint: $blueprintNotes
+                                Rancang arc utama berurutan, konflik dan tujuan tiap arc, titik balik, klimaks, resolusi, subplot, benih cerita, payoff, dan hubungan sebab-akibat antararc. Jangan membuat bab lengkap.
+                                """.trimIndent()
+                            )
+                        } catch (error: Exception) { plotDraft = "Gagal: ${error.message}" }
+                        finally { generatingPlot = false }
+                    }
+                }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (generatingPlot) "AI sedang menyusun..." else "Susun Arc & Subplot dengan AI")
+                }
+                if (plotDraft.isNotBlank()) {
+                    OutlinedTextField(plotDraft, { plotDraft = it },
+                        label = { Text("Draf struktur plot AI") }, modifier = Modifier.fillMaxWidth(), minLines = 4)
+                    TextButton(onClick = {
+                        if (!plotDraft.startsWith("Gagal:")) plotNotes = plotDraft
+                        plotDraft = ""
+                    }) { Text("Gunakan struktur plot") }
+                }
                 OutlinedTextField(worldNotes, { worldNotes = it },
                     label = { Text("Worldbuilding dan aturan dunia") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
                 OutlinedButton(enabled = !generatingMaterials, onClick = {
@@ -883,6 +918,7 @@ private fun NovelEditor(
         confirmButton = {
             Button(onClick = {
                 database.saveProjectDocument(novel.id, "blueprint", "Blueprint", blueprintNotes)
+                database.saveProjectDocument(novel.id, "plot", "Arc dan Subplot", plotNotes)
                 database.saveProjectDocument(novel.id, "world", "Worldbuilding", worldNotes)
                 database.saveProjectDocument(novel.id, "characters", "Karakter", characterNotes)
                 database.saveProjectDocument(novel.id, "canon", "Kanon", canonNotes, canonApproved)
@@ -942,7 +978,7 @@ private fun NovelEditor(
         OutlinedButton(enabled = !generating && chapterOutline.isBlank(), onClick = {
             val config = AiSettingsStore.loadForTask(context, "planner")
             val docs = database.loadProjectDocuments(novel.id)
-            val contextNotes = docs.filter { it.category in listOf("blueprint", "world", "characters") ||
+            val contextNotes = docs.filter { it.category in listOf("blueprint", "plot", "world", "characters") ||
                 (it.category == "canon" && it.approved) }.joinToString("\\n") { it.content }
             generating = true
             aiStatus = "AI sedang merancang outline bab..."
@@ -1055,6 +1091,7 @@ private fun NovelEditor(
             val config = AiSettingsStore.loadForTask(context, "writer")
             val documents = database.loadProjectDocuments(novel.id)
             val blueprint = documents.filter { it.category == "blueprint" }.joinToString("\\n") { it.content }
+            val plot = documents.filter { it.category == "plot" }.joinToString("\\n") { it.content }
             val world = documents.filter { it.category == "world" }.joinToString("\\n") { it.content }
             val characters = documents.filter { it.category == "characters" }.joinToString("\\n") { it.content }
             val canon = documents.filter { it.category == "canon" && it.approved }.joinToString("\\n") { it.content }
@@ -1064,6 +1101,8 @@ private fun NovelEditor(
                 Premis: $synopsis
                 Blueprint:
                 $blueprint
+                Arc besar dan subplot:
+                $plot
                 Dunia dan aturan:
                 $world
                 Tokoh:
