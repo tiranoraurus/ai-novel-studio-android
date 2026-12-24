@@ -47,16 +47,18 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent); setIntent(intent); incomingShare = sharedText(intent)
     }
     private fun sharedText(intent: Intent?): String? {
-        if (intent == null || intent.action != Intent.ACTION_SEND) return null
-        val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
-            ?: intent.getStringExtra(Intent.EXTRA_HTML_TEXT)
-        if (!text.isNullOrBlank()) return text
-        val clip = intent.clipData
-        return if (clip != null && clip.itemCount > 0) {
-            (0 until clip.itemCount).joinToString(" ") { i ->
-                clip.getItemAt(i).coerceToText(this)?.toString().orEmpty()
-            }.takeIf { it.isNotBlank() }
-        } else null
+        if (intent == null || (intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_SEND_MULTIPLE)) return null
+        val pieces = mutableListOf<String>()
+        intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.let { pieces.add(it) }
+        intent.getStringExtra(Intent.EXTRA_HTML_TEXT)?.let { pieces.add(it) }
+        intent.dataString?.let { pieces.add(it) }
+        intent.clipData?.let { clip ->
+            for (i in 0 until clip.itemCount) {
+                runCatching { clip.getItemAt(i).coerceToText(this)?.toString() }
+                    .getOrNull()?.takeIf { it.isNotBlank() }?.let { pieces.add(it) }
+            }
+        }
+        return pieces.distinct().joinToString(" ").takeIf { it.isNotBlank() }
     }
 }
 
@@ -120,7 +122,6 @@ fun HunterApp(sharedText: String?, onShareHandled: () -> Unit) {
     val prefs = remember { context.getSharedPreferences("rp1_hunter", 0) }
     var products by remember { mutableStateOf(loadProducts(prefs.getString("products", "[]") ?: "[]")) }
     var name by remember { mutableStateOf("") }; var url by remember { mutableStateOf("") }
-    var itemPrice by remember { mutableStateOf("") }; var totalPrice by remember { mutableStateOf("") }
     var promoAt by remember { mutableStateOf<Long?>(null) }
     var error by remember { mutableStateOf<String?>(null) }; var shareNotice by remember { mutableStateOf<String?>(null) }
     var editingId by remember { mutableStateOf<Long?>(null) }; var editingAt by remember { mutableStateOf<Long?>(null) }
@@ -168,31 +169,32 @@ fun HunterApp(sharedText: String?, onShareHandled: () -> Unit) {
                 item {
                     Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Dua target promo", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            Text("• Harga barang tepat Rp1 (ongkir terpisah)")
-                            Text("• Total pembayaran tepat Rp1 (termasuk ongkir/biaya)")
-                            Text("Pemeriksaan harga dilakukan manual di Shopee.")
+                            Text("Sesi Flash Sale", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text("Pilih satu produk untuk setiap sesi: pukul 00.00, 12.00, atau 20.00.")
+                            Text("Aplikasi menyimpan target dan mengingatkan Anda. Checkout dan pembayaran tetap dilakukan sendiri di Shopee.")
                         }
                     }
-                }
-                item {
+                }                item {
                     Text("Tambah target produk", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text("Untuk menambah banyak produk: buka produk di Shopee → Bagikan → pilih Shopee Rp1 Hunter.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (shareNotice != null) Text(shareNotice!!, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
                     OutlinedTextField(name, { name = it }, label = { Text("Nama produk") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                     OutlinedTextField(url, { url = it }, label = { Text("Tautan produk Shopee") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                    OutlinedTextField(itemPrice, { itemPrice = it.filter(Char::isDigit) }, label = { Text("Harga barang (Rp) — opsional") }, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
-                    OutlinedTextField(totalPrice, { totalPrice = it.filter(Char::isDigit) }, label = { Text("Total akhir (Rp) — opsional") }, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
-                    SchedulePicker(promoAt, { promoAt = it }, { promoAt = null }, "Jadwal promo (opsional)")
+                    FlashSaleSessionPicker(promoAt, { promoAt = it }, { promoAt = null }, "Jadwal sesi Flash Sale")
                     if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
                     Button(onClick = {
                         if (name.isBlank()) error = "Masukkan nama produk."
                         else if (extractShopeeUrl(url) == null) error = "Tautan tidak dikenali. Tempel tautan produk Shopee lengkap, misalnya https://shopee.co.id/..."
                         else {
                             val normalizedUrl = extractShopeeUrl(url)!!
-                            val p = WatchedProduct(System.currentTimeMillis(), name.trim(), normalizedUrl, itemPrice.toLongOrNull(), totalPrice.toLongOrNull(), promoAt)
-                            persist(listOf(p) + products); promoAt?.let { schedulePromo(context, p, it) }
-                            name = ""; url = ""; itemPrice = ""; totalPrice = ""; promoAt = null; error = null; shareNotice = null
+                            val duplicateSession = promoAt?.let { selected -> products.any { it.promoAtMillis?.let { existing -> sessionKey(existing) == sessionKey(selected) } == true } } ?: false
+                            if (duplicateSession) {
+                                error = "Sesi tersebut sudah memiliki target produk. Hapus atau ubah jadwal target lama terlebih dahulu."
+                            } else {
+                                val p = WatchedProduct(System.currentTimeMillis(), name.trim(), normalizedUrl, null, null, promoAt)
+                                persist(listOf(p) + products); promoAt?.let { schedulePromo(context, p, it) }
+                                name = ""; url = ""; promoAt = null; error = null; shareNotice = null
+                            }
                         }
                     }, modifier = Modifier.fillMaxWidth()) { Text("Simpan target produk") }
                 }
@@ -207,13 +209,9 @@ fun HunterApp(sharedText: String?, onShareHandled: () -> Unit) {
                     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                             Text(p.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                            Text("Harga barang: ${p.itemPrice?.let { rupiah(it) } ?: "belum dicatat"}")
-                            Text("Total pembayaran: ${p.totalPrice?.let { rupiah(it) } ?: "belum dicatat"}")
-                            Text("Harga barang Rp1: ${matchLabel(p.itemPrice)}")
-                            Text("Total akhir Rp1: ${matchLabel(p.totalPrice)}")
-                            Text("Jadwal: ${p.promoAtMillis?.let { formatDateTime(it) } ?: "belum diatur"}", style = MaterialTheme.typography.bodySmall)
+                            Text("Sesi: ${p.promoAtMillis?.let { formatSession(it) } ?: "belum diatur"}", style = MaterialTheme.typography.bodySmall)
                             if (editingId == p.id) {
-                                SchedulePicker(editingAt, { editingAt = it }, { editingAt = null }, "Ubah jadwal target")
+                                FlashSaleSessionPicker(editingAt, { editingAt = it }, { editingAt = null }, "Ubah sesi Flash Sale")
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Button(onClick = {
                                         val changed = p.copy(promoAtMillis = editingAt)
@@ -249,51 +247,68 @@ fun HunterApp(sharedText: String?, onShareHandled: () -> Unit) {
 }
 
 @Composable
-private fun SchedulePicker(selected: Long?, onSelected: (Long) -> Unit, onClear: () -> Unit, label: String) {
+private fun FlashSaleSessionPicker(selected: Long?, onSelected: (Long) -> Unit, onClear: () -> Unit, label: String) {
     val context = LocalContext.current
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, style = MaterialTheme.typography.labelLarge)
-        Text(selected?.let { formatDateTime(it) } ?: "Belum ditentukan", style = MaterialTheme.typography.bodySmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = {
-                val cal = Calendar.getInstance().apply { timeInMillis = selected ?: System.currentTimeMillis() }
-                DatePickerDialog(context, { _, year, month, day ->
-                    val chosen = Calendar.getInstance().apply {
-                        timeInMillis = selected ?: System.currentTimeMillis()
-                        set(Calendar.YEAR, year); set(Calendar.MONTH, month); set(Calendar.DAY_OF_MONTH, day)
-                    }
-                    TimePickerDialog(context, { _, hour, minute ->
-                        chosen.set(Calendar.HOUR_OF_DAY, hour); chosen.set(Calendar.MINUTE, minute)
-                        chosen.set(Calendar.SECOND, 0); chosen.set(Calendar.MILLISECOND, 0)
-                        onSelected(chosen.timeInMillis)
-                    }, chosen.get(Calendar.HOUR_OF_DAY), chosen.get(Calendar.MINUTE), true).show()
-                }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
-            }) { Text(if (selected == null) "Pilih tanggal & jam" else "Ubah tanggal & jam") }
-            if (selected != null) TextButton(onClick = onClear) { Text("Hapus jadwal") }
+    var dateAnchor by remember(selected) { mutableStateOf(selected ?: System.currentTimeMillis()) }
+    fun chooseSession(hour: Int) {
+        val chosen = Calendar.getInstance().apply {
+            timeInMillis = dateAnchor
+            set(Calendar.HOUR_OF_DAY, hour); set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
         }
+        onSelected(chosen.timeInMillis)
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, style = MaterialTheme.typography.labelLarge)
+        Text(selected?.let { formatSession(it) } ?: "Belum ditentukan", style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick = {
+            val cal = Calendar.getInstance().apply { timeInMillis = dateAnchor }
+            DatePickerDialog(context, { _, year, month, day ->
+                dateAnchor = Calendar.getInstance().apply {
+                    timeInMillis = dateAnchor
+                    set(Calendar.YEAR, year); set(Calendar.MONTH, month); set(Calendar.DAY_OF_MONTH, day)
+                }.timeInMillis
+            }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
+        }, modifier = Modifier.fillMaxWidth()) { Text("Pilih tanggal Flash Sale") }
+        Text("Pilih sesi", style = MaterialTheme.typography.labelMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(0, 12, 20).forEach { hour ->
+                val active = selected?.let { Calendar.getInstance().apply { timeInMillis = it }.get(Calendar.HOUR_OF_DAY) == hour } == true
+                OutlinedButton(onClick = { chooseSession(hour) }, modifier = Modifier.weight(1f)) {
+                    Text(String.format(Locale.US, "%02d.00", hour))
+                }
+            }
+        }
+        if (selected != null) TextButton(onClick = onClear) { Text("Hapus jadwal sesi") }
     }
 }
 
 private fun formatDateTime(value: Long) = SimpleDateFormat("EEE, dd MMM yyyy • HH:mm", Locale("id", "ID")).format(Date(value))
-private fun matchLabel(value: Long?) = when (value) {
-    1L -> "COCOK (input manual)"
-    null -> "BELUM DIPERIKSA"
-    else -> "TIDAK COCOK (input manual)"
+private fun formatSession(value: Long): String {
+    val cal = Calendar.getInstance().apply { timeInMillis = value }
+    return SimpleDateFormat("EEE, dd MMM yyyy", Locale("id", "ID")).format(Date(value)) +
+        " • " + String.format(Locale.US, "%02d.00", cal.get(Calendar.HOUR_OF_DAY))
+}
+private fun sessionKey(value: Long): String {
+    val cal = Calendar.getInstance().apply { timeInMillis = value }
+    return String.format(Locale.US, "%04d%02d%02d-%02d", cal.get(Calendar.YEAR),
+        cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH), cal.get(Calendar.HOUR_OF_DAY))
 }
 private fun extractShopeeUrl(raw: String): String? {
-    // Shopee's share text can contain a title, surrounding punctuation, or a short URL.
-    val pattern = Regex(
-        """(?i)(?:(?:https?://)?(?:www\.)?(?:[a-z0-9-]+\.)*(?:shopee\.co\.id|shope\.ee|shp\.ee)(?:/[^\s<>"']*)?)"""
-    )
+    // Extract a URL from a shared title, plain text, HTML-like share text, or pasted paragraph.
+    val pattern = Regex("""(?i)(?:https?://|www\.)?[^\s<>"']+""")
+    val allowedHosts = setOf("shopee.co.id", "shope.ee", "shp.ee")
     for (match in pattern.findAll(raw)) {
-        val candidate = match.value.trim().trimEnd('.', ',', ';', ':', ')', ']', '}', '!', '?')
-        val withScheme = if (candidate.startsWith("http://", true) || candidate.startsWith("https://", true))
-            candidate else "https://$candidate"
-        val host = runCatching { Uri.parse(withScheme).host.orEmpty().lowercase(Locale.ROOT) }.getOrDefault("")
-        val validHost = host == "shopee.co.id" || host.endsWith(".shopee.co.id") ||
-            host == "shope.ee" || host.endsWith(".shope.ee") ||
-            host == "shp.ee" || host.endsWith(".shp.ee")
-        if (validHost) return withScheme
+        var candidate = match.value.trim().trimStart('(', '[', '{', '"', '\'')
+            .trimEnd('.', ',', ';', ':', ')', ']', '}', '!', '?', '"', '\'')
+        if (candidate.isBlank()) continue
+        if (candidate.startsWith("www.", true)) candidate = "https://$candidate"
+        else if (!candidate.startsWith("http://", true) && !candidate.startsWith("https://", true))
+            candidate = "https://$candidate"
+        val uri = runCatching { Uri.parse(candidate) }.getOrNull() ?: continue
+        val host = uri.host?.lowercase(Locale.ROOT)?.removePrefix("www.") ?: continue
+        val validHost = allowedHosts.any { host == it || host.endsWith(".$it") }
+        if (validHost && uri.path.orEmpty().isNotBlank()) return candidate
     }
     return null
 }
