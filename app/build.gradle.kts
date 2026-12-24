@@ -22,6 +22,7 @@ android {
         if (!stableSigningStore.isNullOrBlank()) {
             create("stable") {
                 storeFile = file(stableSigningStore)
+                storeType = "PKCS12"
                 storePassword = stableSigningStorePassword ?: ""
                 keyAlias = stableSigningKeyAlias ?: "ainovelstudio"
                 keyPassword = stableSigningKeyPassword ?: ""
