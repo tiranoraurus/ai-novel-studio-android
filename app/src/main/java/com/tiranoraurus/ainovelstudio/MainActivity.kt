@@ -510,6 +510,7 @@ private fun NovelEditor(
     var saveLabel by remember(novel.id) { mutableStateOf("Tersimpan di perangkat") }
     var chapterOutline by remember(novel.id) { mutableStateOf("") }
     var aiStatus by remember(novel.id) { mutableStateOf("") }
+    var editInstruction by remember(novel.id) { mutableStateOf("Perhalus prosa, perkuat dialog, variasikan struktur kalimat, dan hilangkan pengulangan tanpa mengubah peristiwa atau fakta kanon.") }
     var generating by remember(novel.id) { mutableStateOf(false) }
     var showMaterials by remember(novel.id) { mutableStateOf(false) }
     var showVersions by remember(novel.id) { mutableStateOf(false) }
@@ -732,6 +733,35 @@ private fun NovelEditor(
             }) { Text("Riwayat versi", color = Accent) }
         }
         if (aiStatus.isNotBlank()) Text(aiStatus, style = MaterialTheme.typography.bodySmall, color = MutedInk)
+        OutlinedTextField(editInstruction, { editInstruction = it },
+            label = { Text("Arahan AI Editor") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+        OutlinedButton(enabled = !generating && chapterContent.isNotBlank() && editInstruction.isNotBlank(), onClick = {
+            val sourceText = chapterContent
+            val sourceTitle = chapterTitle
+            val config = AiSettingsStore.load(context)
+            generating = true
+            aiStatus = "AI sedang menyunting salinan. Naskah asli tidak akan ditimpa."
+            scope.launch {
+                try {
+                    val revised = AiClient.chat(
+                        config,
+                        "Anda adalah editor novel profesional berbahasa Indonesia. Pertahankan alur, fakta, karakter, dan maksud adegan. Kembalikan hanya naskah hasil suntingan.",
+                        "Arahan penyuntingan: $editInstruction\\n\\nNASKAH ASLI:\\n$sourceText"
+                    )
+                    val nextNo = (database.loadChapters(novel.id).maxOfOrNull { it.chapterNo } ?: selectedChapterNo) + 1
+                    database.createVersion(novel.id, selectedChapterNo, sourceTitle, sourceText)
+                    val revisedChapter = NovelChapter(0L, novel.id, nextNo, "Revisi — $sourceTitle", revised, System.currentTimeMillis())
+                    database.saveChapter(revisedChapter)
+                    chapters.add(revisedChapter)
+                    selectedChapterNo = nextNo
+                    aiStatus = "Hasil suntingan disimpan sebagai Bab $nextNo. Naskah sumber tetap utuh."
+                } catch (error: Exception) {
+                    aiStatus = "Penyuntingan gagal: ${error.message ?: "Periksa koneksi dan pengaturan AI."}"
+                } finally { generating = false }
+            }
+        }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (generating) "AI sedang bekerja..." else "✦ Buat Salinan Suntingan AI")
+        }
         OutlinedButton(enabled = !generating && chapterContent.isBlank(), onClick = {
             val config = AiSettingsStore.load(context)
             val documents = database.loadProjectDocuments(novel.id)
