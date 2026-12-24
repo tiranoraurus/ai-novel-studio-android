@@ -18,8 +18,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 data class Novel(val id: Long, val title: String, val synopsis: String, val manuscript: String, val updatedAt: Long)
 
@@ -288,15 +290,18 @@ private fun ModuleScreen(
     page: StudioPage, modifier: Modifier,
     onCreate: () -> Unit, onOpenSettings: () -> Unit
 ) {
+    if (page == StudioPage.SETTINGS) {
+        AiSettingsScreen(modifier)
+        return
+    }
     val detail = when (page) {
         StudioPage.ARCHITECT -> "Tempat mengembangkan ide dasar menjadi blueprint cerita: genre, tema, premis, konflik, tujuan tokoh, taruhan, dan arah akhir."
         StudioPage.WORLD -> "Tempat menyimpan aturan dunia, geografi, sejarah, faksi, lokasi, sistem kultivasi atau sistem kekuatan, serta batasan yang tidak boleh dilanggar cerita."
         StudioPage.CHARACTERS -> "Tempat membangun profil tokoh, latar belakang, kepribadian, motivasi, tujuan, relasi, rahasia, dan perkembangan karakter."
         StudioPage.PLOT -> "Tempat merancang arc utama, subplot, urutan peristiwa, outline bab, dan detail adegan sebelum naskah dibuat."
-        StudioPage.CHAPTERS -> "AI Chapter Writer nantinya akan menulis draf bab berdasarkan premis, outline yang disetujui, karakter, dunia, dan kanon proyek."
-        StudioPage.EDITOR -> "AI Editor nantinya dapat melakukan paraphrase, penyuntingan gaya, pemeriksaan dialog, ritme, repetisi, eksposisi, dan kalimat generik."
-        StudioPage.CANON -> "Memori proyek akan menyimpan fakta yang telah disetujui, timeline, kondisi tokoh, hubungan, dan benang cerita agar bab baru tetap konsisten."
-        StudioPage.SETTINGS -> "Pilih penyedia dan model AI untuk tugas yang berbeda. Kunci API akan disimpan secara lokal dan tidak dimasukkan ke repository."
+        StudioPage.CHAPTERS -> "AI Chapter Writer akan menggunakan provider yang Anda atur untuk menghasilkan draf. Workspace bab tersedia dari dalam proyek novel."
+        StudioPage.EDITOR -> "Ruang penyuntingan AI akan mendukung paraphrase, penyuntingan gaya, dialog, ritme, repetisi, dan eksposisi."
+        StudioPage.CANON -> "Memori proyek menyimpan fakta yang disetujui, timeline, kondisi tokoh, hubungan, dan benang cerita."
         else -> "Ruang kerja pengembangan novel."
     }
     Column(
@@ -309,29 +314,78 @@ private fun ModuleScreen(
         Card(colors = CardDefaults.cardColors(containerColor = CardWhite),
             shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Status pengembangan", fontWeight = FontWeight.Bold, color = Ink)
-                Text(
-                    "Antarmuka dan struktur navigasi modul sedang disiapkan. Mesin AI, penyimpanan khusus modul, dan proses generasi belum diaktifkan pada tahap ini.",
-                    color = MutedInk, style = MaterialTheme.typography.bodyMedium
-                )
-                Text("Tidak ada hasil AI palsu atau konten contoh yang akan dianggap sebagai hasil generasi.",
-                    color = MutedInk, style = MaterialTheme.typography.bodySmall)
+                Text("Tahap pengembangan", fontWeight = FontWeight.Bold, color = Ink)
+                Text("Penyimpanan bab dan dokumen proyek sedang diaktifkan bertahap. Fitur yang belum tersedia tidak akan ditampilkan sebagai fitur yang sudah berfungsi.",
+                    color = MutedInk, style = MaterialTheme.typography.bodyMedium)
             }
-        }
-        if (page == StudioPage.SETTINGS) {
-            Text("Keamanan API", style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold, color = Ink)
-            Text("Jangan pernah membagikan API key melalui chat atau menyimpannya di source code. Pengaturan kredensial akan dibuat di dalam aplikasi pada tahap integrasi AI.",
-                color = MutedInk)
         }
         Button(onClick = onCreate, modifier = Modifier.fillMaxWidth()) {
             Text("Buat / buka proyek novel")
         }
-        if (page != StudioPage.SETTINGS) {
-            OutlinedButton(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) {
-                Text("Pengaturan AI")
-            }
+        OutlinedButton(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) {
+            Text("Pengaturan AI")
         }
+    }
+}
+
+@Composable
+private fun AiSettingsScreen(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val initial = remember { AiSettingsStore.load(context) }
+    var provider by remember { mutableStateOf(initial.provider) }
+    var endpoint by remember { mutableStateOf(initial.endpoint) }
+    var model by remember { mutableStateOf(initial.model) }
+    var apiKey by remember { mutableStateOf(initial.apiKey) }
+    var status by remember { mutableStateOf("Kunci API disimpan terenkripsi di perangkat.") }
+    var testing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text("Pengaturan AI", style = MaterialTheme.typography.headlineMedium,
+            color = Ink, fontWeight = FontWeight.ExtraBold)
+        Text("Gunakan provider yang kompatibel dengan format OpenAI Chat Completions. AI bersifat opsional; penulisan lokal tetap tersedia tanpa API key.",
+            color = MutedInk)
+        OutlinedTextField(provider, { provider = it }, label = { Text("Nama provider") },
+            modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(endpoint, { endpoint = it },
+            label = { Text("Endpoint HTTPS") },
+            placeholder = { Text("https://api.openai.com/v1/chat/completions") },
+            modifier = Modifier.fillMaxWidth(), minLines = 2)
+        OutlinedTextField(model, { model = it }, label = { Text("Nama model") },
+            modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(apiKey, { apiKey = it }, label = { Text("API key") },
+            visualTransformation = PasswordVisualTransformation(),
+            placeholder = { Text("Masukkan API key provider") },
+            modifier = Modifier.fillMaxWidth(), singleLine = true)
+        Text("API key dienkripsi menggunakan Android Keystore. Jangan menaruhnya di repository atau membagikannya melalui chat.",
+            color = MutedInk, style = MaterialTheme.typography.bodySmall)
+        Button(onClick = {
+            AiSettingsStore.save(context, provider, endpoint, model, apiKey)
+            status = "Pengaturan tersimpan di perangkat."
+        }, modifier = Modifier.fillMaxWidth()) { Text("Simpan Pengaturan") }
+        OutlinedButton(enabled = !testing, onClick = {
+            AiSettingsStore.save(context, provider, endpoint, model, apiKey)
+            testing = true
+            status = "Menguji koneksi..."
+            scope.launch {
+                try {
+                    val result = AiClient.chat(
+                        AiSettingsStore.load(context),
+                        "You are a connection test. Reply with exactly OK.",
+                        "Reply with exactly: OK"
+                    )
+                    status = "Koneksi berhasil. Respons model: ${result.take(80)}"
+                } catch (error: Exception) {
+                    status = "Koneksi gagal: ${error.message ?: "Kesalahan tidak diketahui"}"
+                } finally { testing = false }
+            }
+        }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (testing) "Sedang menguji..." else "Uji Koneksi AI")
+        }
+        Text(status, color = MutedInk, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
