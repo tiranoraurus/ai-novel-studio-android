@@ -46,8 +46,18 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent); setIntent(intent); incomingShare = sharedText(intent)
     }
-    private fun sharedText(intent: Intent?): String? =
-        if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") intent.getStringExtra(Intent.EXTRA_TEXT) else null
+    private fun sharedText(intent: Intent?): String? {
+        if (intent == null || intent.action != Intent.ACTION_SEND) return null
+        val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+            ?: intent.getStringExtra(Intent.EXTRA_HTML_TEXT)
+        if (!text.isNullOrBlank()) return text
+        val clip = intent.clipData
+        return if (clip != null && clip.itemCount > 0) {
+            (0 until clip.itemCount).joinToString(" ") { i ->
+                clip.getItemAt(i).coerceToText(this)?.toString().orEmpty()
+            }.takeIf { it.isNotBlank() }
+        } else null
+    }
 }
 
 class PromoAlarmReceiver : BroadcastReceiver() {
@@ -118,11 +128,11 @@ fun HunterApp(sharedText: String?, onShareHandled: () -> Unit) {
     LaunchedEffect(sharedText) {
         val incoming = sharedText?.trim().orEmpty()
         if (incoming.isNotEmpty()) {
-            val sharedUrl = Regex("https?://[^\\s]+", RegexOption.IGNORE_CASE).find(incoming)?.value?.trimEnd('.', ',', ')', ']', '}', '!')
-            if (sharedUrl != null && isShopeeUrl(sharedUrl)) {
+            val sharedUrl = extractShopeeUrl(incoming)
+            if (sharedUrl != null) {
                 url = sharedUrl
                 name = incoming.replace(sharedUrl, "").trim().takeIf { it.isNotBlank() }?.take(100) ?: "Produk dari Shopee"
-                shareNotice = "Tautan diterima. Periksa data, lalu simpan target."
+                shareNotice = "Tautan Shopee diterima. Periksa data, lalu simpan target."
             } else error = "Teks yang dibagikan tidak berisi tautan Shopee yang dikenali."
             onShareHandled()
         }
@@ -177,9 +187,10 @@ fun HunterApp(sharedText: String?, onShareHandled: () -> Unit) {
                     if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
                     Button(onClick = {
                         if (name.isBlank()) error = "Masukkan nama produk."
-                        else if (!isShopeeUrl(url.trim())) error = "Masukkan tautan Shopee yang valid."
+                        else if (extractShopeeUrl(url) == null) error = "Tautan tidak dikenali. Tempel tautan produk Shopee lengkap, misalnya https://shopee.co.id/..."
                         else {
-                            val p = WatchedProduct(System.currentTimeMillis(), name.trim(), url.trim(), itemPrice.toLongOrNull(), totalPrice.toLongOrNull(), promoAt)
+                            val normalizedUrl = extractShopeeUrl(url)!!
+                            val p = WatchedProduct(System.currentTimeMillis(), name.trim(), normalizedUrl, itemPrice.toLongOrNull(), totalPrice.toLongOrNull(), promoAt)
                             persist(listOf(p) + products); promoAt?.let { schedulePromo(context, p, it) }
                             name = ""; url = ""; itemPrice = ""; totalPrice = ""; promoAt = null; error = null; shareNotice = null
                         }
@@ -269,10 +280,24 @@ private fun matchLabel(value: Long?) = when (value) {
     null -> "BELUM DIPERIKSA"
     else -> "TIDAK COCOK (input manual)"
 }
-private fun isShopeeUrl(raw: String): Boolean {
-    val host = runCatching { Uri.parse(raw).host.orEmpty().lowercase() }.getOrDefault("")
-    return host == "shopee.co.id" || host.endsWith(".shopee.co.id") || host == "shope.ee" || host.endsWith(".shope.ee")
+private fun extractShopeeUrl(raw: String): String? {
+    // Shopee's share text can contain a title, surrounding punctuation, or a short URL.
+    val pattern = Regex(
+        """(?i)(?:(?:https?://)?(?:www\\.)?(?:[a-z0-9-]+\\.)*(?:shopee\\.co\\.id|shope\\.ee|shp\\.ee)(?:/[^\\s<>\\"']*)?)"""
+    )
+    for (match in pattern.findAll(raw)) {
+        val candidate = match.value.trim().trimEnd('.', ',', ';', ':', ')', ']', '}', '!', '?')
+        val withScheme = if (candidate.startsWith("http://", true) || candidate.startsWith("https://", true))
+            candidate else "https://$candidate"
+        val host = runCatching { Uri.parse(withScheme).host.orEmpty().lowercase(Locale.ROOT) }.getOrDefault("")
+        val validHost = host == "shopee.co.id" || host.endsWith(".shopee.co.id") ||
+            host == "shope.ee" || host.endsWith(".shope.ee") ||
+            host == "shp.ee" || host.endsWith(".shp.ee")
+        if (validHost) return withScheme
+    }
+    return null
 }
+private fun isShopeeUrl(raw: String): Boolean = extractShopeeUrl(raw) != null
 private fun rupiah(value: Long) = "Rp" + "%,d".format(value).replace(',', '.')
 private fun loadProducts(raw: String): List<WatchedProduct> = runCatching {
     val array = JSONArray(raw)
