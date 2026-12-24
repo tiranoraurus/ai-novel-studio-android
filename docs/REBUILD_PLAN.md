@@ -111,6 +111,31 @@ Each generation stage must show progress, preserve the source input, support ret
 - [ ] Build and automated tests pass.
 - [ ] APK artifact is available and its commit/build identity is reported.
 
-## Current status
+## Current status (2026-12-24)
 
-Phase 0 audit completed. The latest known workflow for commit `f7de1c0a2a7324e0d60a21b42ef8986cdc714719` completed successfully, including the `assembleDebug` and artifact-upload steps. No AI generation feature has been implemented yet.
+Implemented on `rebuild/ai-writer-foundation`:
+- Dashboard and local novel library.
+- SQLite schema v2 with legacy SharedPreferences backup/migration, project records, multiple chapters, version snapshots, and project documents.
+- Chapter workspace with autosave, manual save, chapter creation, and version restore.
+- Local project materials for blueprint, worldbuilding, character notes, and explicitly approved canon.
+- JSON project backup export/import.
+- Encrypted API-key storage using Android Keystore.
+- Multiple saved OpenAI-compatible provider/model profiles and connection test.
+- OpenAI-compatible chat client over HTTPS.
+- AI blueprint generation, chapter-outline generation, chapter drafting, non-destructive AI rewrite, and continuity review.
+
+Verification:
+- The earlier storage, chapter workspace, AI client, and initial settings commits passed GitHub Actions builds.
+- Later combined commits exposed compile errors during integration; fixes are committed and the latest runs must be checked before distributing an APK.
+- A successful compile is not a substitute for on-device verification of migration, backup restore, API compatibility, and long-session autosave.
+
+Still required before release:
+- Verify the newest full build and uploaded artifact.
+- Add robust multi-profile task routing (select different models for architect, writer, and editor tasks).
+- Improve project library search/sort/archive and deletion confirmation.
+- Add richer scene/arc/subplot planning and structured character/worldbuilding records rather than only project notes.
+- Validate import/export, backup recovery, migration, and long manuscripts on an actual Android device.
+- Add provider-specific compatibility where required and test invalid key, timeout, rate-limit, and network-loss behavior.
+- Run the release checklist below on a clean install and an upgrade install.
+
+Do not label the app feature-complete until all release-gate items are tested and pass.
