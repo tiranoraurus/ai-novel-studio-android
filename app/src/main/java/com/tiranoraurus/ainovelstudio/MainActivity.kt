@@ -166,7 +166,8 @@ fun NovelStudioApp() {
                     else -> ModuleScreen(
                         page = page, modifier = Modifier.padding(padding),
                         onCreate = { startNewNovel() },
-                        onOpenSettings = { page = StudioPage.SETTINGS }
+                        onOpenSettings = { page = StudioPage.SETTINGS },
+                        onOpenLibrary = { page = StudioPage.LIBRARY }
                     )
                 }
             }
@@ -290,7 +291,7 @@ private fun DashboardScreen(
 @Composable
 private fun ModuleScreen(
     page: StudioPage, modifier: Modifier,
-    onCreate: () -> Unit, onOpenSettings: () -> Unit
+    onCreate: () -> Unit, onOpenSettings: () -> Unit, onOpenLibrary: () -> Unit
 ) {
     if (page == StudioPage.SETTINGS) {
         AiSettingsScreen(modifier)
@@ -321,8 +322,11 @@ private fun ModuleScreen(
                     color = MutedInk, style = MaterialTheme.typography.bodyMedium)
             }
         }
-        Button(onClick = onCreate, modifier = Modifier.fillMaxWidth()) {
-            Text("Buat / buka proyek novel")
+        Button(onClick = onOpenLibrary, modifier = Modifier.fillMaxWidth()) {
+            Text("Pilih Proyek Novel")
+        }
+        OutlinedButton(onClick = onCreate, modifier = Modifier.fillMaxWidth()) {
+            Text("Buat Novel Baru")
         }
         OutlinedButton(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) {
             Text("Pengaturan AI")
