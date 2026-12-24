@@ -1010,7 +1010,8 @@ private fun NovelEditor(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Naskah bab", style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold, color = Ink)
-            Text("${chapterContent.length} karakter", style = MaterialTheme.typography.labelSmall, color = MutedInk)
+            Text("${chapterContent.trim().split(Regex("\\\\s+")).count { it.isNotBlank() }} kata · ${chapterContent.length} karakter",
+                style = MaterialTheme.typography.labelSmall, color = MutedInk)
         }
         Spacer(Modifier.height(6.dp))
         OutlinedTextField(
