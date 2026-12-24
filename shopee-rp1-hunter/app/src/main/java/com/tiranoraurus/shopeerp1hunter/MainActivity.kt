@@ -283,7 +283,7 @@ private fun matchLabel(value: Long?) = when (value) {
 private fun extractShopeeUrl(raw: String): String? {
     // Shopee's share text can contain a title, surrounding punctuation, or a short URL.
     val pattern = Regex(
-        """(?i)(?:(?:https?://)?(?:www\\.)?(?:[a-z0-9-]+\\.)*(?:shopee\\.co\\.id|shope\\.ee|shp\\.ee)(?:/[^\\s<>\\"']*)?)"""
+        """(?i)(?:(?:https?://)?(?:www\.)?(?:[a-z0-9-]+\.)*(?:shopee\.co\.id|shope\.ee|shp\.ee)(?:/[^\s<>"']*)?)"""
     )
     for (match in pattern.findAll(raw)) {
         val candidate = match.value.trim().trimEnd('.', ',', ';', ':', ')', ']', '}', '!', '?')
