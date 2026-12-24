@@ -748,6 +748,37 @@ private fun NovelEditor(
             label = { Text("Arahan / outline bab untuk AI") },
             placeholder = { Text("Jelaskan peristiwa, konflik, sudut pandang, dan target bab...") },
             modifier = Modifier.fillMaxWidth(), minLines = 2)
+        OutlinedButton(enabled = !generating && chapterOutline.isBlank(), onClick = {
+            val config = AiSettingsStore.load(context)
+            val docs = database.loadProjectDocuments(novel.id)
+            val contextNotes = docs.filter { it.category in listOf("blueprint", "world", "characters") ||
+                (it.category == "canon" && it.approved) }.joinToString("\\n") { it.content }
+            generating = true
+            aiStatus = "AI sedang merancang outline bab..."
+            scope.launch {
+                try {
+                    chapterOutline = AiClient.chat(
+                        config,
+                        "Anda adalah perancang plot novel profesional. Buat outline bab yang konkret, berurutan, memiliki sebab-akibat, konflik, perkembangan karakter, dan hook penutup.",
+                        """
+                        Judul novel: ${novel.title}
+                        Premis: ${novel.synopsis}
+                        Konteks proyek:
+                        $contextNotes
+                        Bab ke: $selectedChapterNo
+                        Judul bab: $chapterTitle
+
+                        Susun outline adegan demi adegan. Sertakan tujuan adegan, konflik, perubahan informasi atau emosi, transisi, dan penutup. Jangan menulis prosa bab lengkap.
+                        """.trimIndent()
+                    )
+                    aiStatus = "Outline dibuat sebagai draf. Silakan periksa dan ubah sebelum menulis bab."
+                } catch (error: Exception) {
+                    aiStatus = "Pembuatan outline gagal: ${error.message}"
+                } finally { generating = false }
+            }
+        }, modifier = Modifier.fillMaxWidth()) {
+            Text("Rancang Outline Bab dengan AI")
+        }
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Naskah bab", style = MaterialTheme.typography.titleMedium,
@@ -797,6 +828,37 @@ private fun NovelEditor(
             }
         }, modifier = Modifier.fillMaxWidth()) {
             Text(if (generating) "AI sedang bekerja..." else "✦ Buat Salinan Suntingan AI")
+        }
+        OutlinedButton(enabled = !generating && chapterContent.isNotBlank(), onClick = {
+            val config = AiSettingsStore.load(context)
+            val approvedCanon = database.loadProjectDocuments(novel.id, "canon")
+                .filter { it.approved }.joinToString("\\n") { it.content }
+            generating = true
+            aiStatus = "AI sedang memeriksa konsistensi naskah..."
+            scope.launch {
+                try {
+                    aiStatus = AiClient.chat(
+                        config,
+                        "Anda adalah editor kontinuitas novel. Periksa pertentangan fakta, karakter, aturan dunia, urutan kejadian, dan kanon. Jangan menulis ulang naskah.",
+                        """
+                        KANON YANG DISETUJUI:
+                        $approvedCanon
+
+                        OUTLINE BAB:
+                        $chapterOutline
+
+                        NASKAH:
+                        $chapterContent
+
+                        Berikan laporan terstruktur: temuan, kutipan pendek bagian terkait, tingkat risiko, dan saran koreksi. Jika tidak ada masalah yang jelas, nyatakan keterbatasan pemeriksaan.
+                        """.trimIndent()
+                    )
+                } catch (error: Exception) {
+                    aiStatus = "Pemeriksaan gagal: ${error.message}"
+                } finally { generating = false }
+            }
+        }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (generating) "AI sedang bekerja..." else "Periksa Kontinuitas")
         }
         OutlinedButton(enabled = !generating && chapterContent.isBlank(), onClick = {
             val config = AiSettingsStore.load(context)
