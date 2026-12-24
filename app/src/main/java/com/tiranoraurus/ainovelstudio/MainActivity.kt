@@ -333,7 +333,7 @@ private fun ModuleScreen(
 @Composable
 private fun AiSettingsScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val initial = remember { AiSettingsStore.load(context) }
+    val initial = remember { AiSettingsStore.loadForTask(context, "architect") }
     var provider by remember { mutableStateOf(initial.provider) }
     var endpoint by remember { mutableStateOf(initial.endpoint) }
     var model by remember { mutableStateOf(initial.model) }
@@ -387,6 +387,15 @@ private fun AiSettingsScreen(modifier: Modifier = Modifier) {
             modifier = Modifier.fillMaxWidth(), singleLine = true)
         Text("API key dienkripsi menggunakan Android Keystore. Jangan menaruhnya di repository atau membagikannya melalui chat.",
             color = MutedInk, style = MaterialTheme.typography.bodySmall)
+        Text("Routing model per tugas", style = MaterialTheme.typography.titleMedium, color = Ink,
+            fontWeight = FontWeight.Bold)
+        Text("Pilih profil berbeda untuk pekerjaan berbeda. Jika memakai Profil aktif, aplikasi menggunakan profil provider yang sedang dipilih.",
+            color = MutedInk, style = MaterialTheme.typography.bodySmall)
+        TaskRouteSelector("architect", "Story Architect", profiles)
+        TaskRouteSelector("planner", "Plot Planner", profiles)
+        TaskRouteSelector("writer", "AI Chapter Writer", profiles)
+        TaskRouteSelector("editor", "AI Editor", profiles)
+        TaskRouteSelector("continuity", "Continuity Checker", profiles)
         Button(onClick = {
             AiSettingsStore.save(context, provider, endpoint, model, apiKey)
             profiles = AiSettingsStore.listProfiles(context)
@@ -404,7 +413,7 @@ private fun AiSettingsScreen(modifier: Modifier = Modifier) {
             scope.launch {
                 try {
                     val result = AiClient.chat(
-                        AiSettingsStore.load(context),
+                        AiSettingsStore.loadForTask(context, "planner"),
                         "You are a connection test. Reply with exactly OK.",
                         "Reply with exactly: OK"
                     )
@@ -417,6 +426,37 @@ private fun AiSettingsScreen(modifier: Modifier = Modifier) {
             Text(if (testing) "Sedang menguji..." else "Uji Koneksi AI")
         }
         Text(status, color = MutedInk, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+private fun TaskRouteSelector(task: String, label: String, profiles: List<String>) {
+    val context = LocalContext.current
+    var expanded by remember(task) { mutableStateOf(false) }
+    var selected by remember(task) {
+        mutableStateOf(AiSettingsStore.profileForTask(context, task) ?: "Profil aktif")
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(label, color = MutedInk, style = MaterialTheme.typography.labelMedium)
+        Box {
+            OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+                Text(selected)
+            }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                DropdownMenuItem(text = { Text("Profil aktif") }, onClick = {
+                    AiSettingsStore.setTaskProfile(context, task, null)
+                    selected = "Profil aktif"
+                    expanded = false
+                })
+                profiles.forEach { profile ->
+                    DropdownMenuItem(text = { Text(profile) }, onClick = {
+                        AiSettingsStore.setTaskProfile(context, task, profile)
+                        selected = profile
+                        expanded = false
+                    })
+                }
+            }
+        }
     }
 }
 
@@ -711,7 +751,7 @@ private fun NovelEditor(
                 OutlinedTextField(blueprintNotes, { blueprintNotes = it },
                     label = { Text("Blueprint / arah cerita") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
                 OutlinedButton(enabled = !generatingBlueprint, onClick = {
-                    val config = AiSettingsStore.load(context)
+                    val config = AiSettingsStore.loadForTask(context, "editor")
                     generatingBlueprint = true
                     scope.launch {
                         try {
@@ -814,7 +854,7 @@ private fun NovelEditor(
             placeholder = { Text("Jelaskan peristiwa, konflik, sudut pandang, dan target bab...") },
             modifier = Modifier.fillMaxWidth(), minLines = 2)
         OutlinedButton(enabled = !generating && chapterOutline.isBlank(), onClick = {
-            val config = AiSettingsStore.load(context)
+            val config = AiSettingsStore.loadForTask(context, "continuity")
             val docs = database.loadProjectDocuments(novel.id)
             val contextNotes = docs.filter { it.category in listOf("blueprint", "world", "characters") ||
                 (it.category == "canon" && it.approved) }.joinToString("\\n") { it.content }
@@ -870,7 +910,7 @@ private fun NovelEditor(
         OutlinedButton(enabled = !generating && chapterContent.isNotBlank() && editInstruction.isNotBlank(), onClick = {
             val sourceText = chapterContent
             val sourceTitle = chapterTitle
-            val config = AiSettingsStore.load(context)
+            val config = AiSettingsStore.loadForTask(context, "writer")
             generating = true
             aiStatus = "AI sedang menyunting salinan. Naskah asli tidak akan ditimpa."
             scope.launch {
