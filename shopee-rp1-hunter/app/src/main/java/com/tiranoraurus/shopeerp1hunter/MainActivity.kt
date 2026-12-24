@@ -65,7 +65,8 @@ class PromoAlarmReceiver : BroadcastReceiver() {
         if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Pengingat Flash Sale", NotificationManager.IMPORTANCE_HIGH))
         val openIntent = PendingIntent.getActivity(context, id.toInt(), Intent(Intent.ACTION_VIEW, Uri.parse(url)), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Flash Sale dimulai")
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle(if (intent.getBooleanExtra("is_reminder", false)) "Flash Sale 5 menit lagi" else "Flash Sale dimulai")
             .setContentText("$name — buka produk di Shopee").setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true).setContentIntent(openIntent).build()
         if (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
@@ -78,18 +79,28 @@ private const val ACTION_PROMO_ALERT = "com.tiranoraurus.shopeerp1hunter.PROMO_A
 private const val CHANNEL_ID = "rp1_flash_sale"
 
 private fun schedulePromo(context: Context, product: WatchedProduct, atMillis: Long) {
-    if (atMillis <= System.currentTimeMillis()) return
-    val intent = Intent(context, PromoAlarmReceiver::class.java).apply {
-        action = ACTION_PROMO_ALERT
-        putExtra("product_id", product.id); putExtra("product_name", product.name); putExtra("product_url", product.url)
+    val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    fun addAlarm(triggerAt: Long, reminder: Boolean, requestCode: Int) {
+        if (triggerAt <= System.currentTimeMillis()) return
+        val intent = Intent(context, PromoAlarmReceiver::class.java).apply {
+            action = ACTION_PROMO_ALERT
+            putExtra("product_id", product.id); putExtra("product_name", product.name)
+            putExtra("product_url", product.url); putExtra("is_reminder", reminder)
+        }
+        val pending = PendingIntent.getBroadcast(context, requestCode, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
     }
-    val pending = PendingIntent.getBroadcast(context, product.id.toInt(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-    (context.getSystemService(Context.ALARM_SERVICE) as AlarmManager).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, pending)
+    val base = product.id.hashCode()
+    addAlarm(atMillis - 5 * 60 * 1000L, true, base xor 0x13579BDF)
+    addAlarm(atMillis, false, base)
 }
 private fun cancelPromo(context: Context, id: Long) {
-    val intent = Intent(context, PromoAlarmReceiver::class.java).apply { action = ACTION_PROMO_ALERT }
-    val pending = PendingIntent.getBroadcast(context, id.toInt(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-    (context.getSystemService(Context.ALARM_SERVICE) as AlarmManager).cancel(pending)
+    val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    listOf(id.hashCode() xor 0x13579BDF, id.hashCode()).forEach { code ->
+        val intent = Intent(context, PromoAlarmReceiver::class.java).apply { action = ACTION_PROMO_ALERT }
+        val pending = PendingIntent.getBroadcast(context, code, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        manager.cancel(pending)
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
