@@ -1058,8 +1058,10 @@ private fun NovelEditor(
         }
         OutlinedButton(enabled = !generating && chapterContent.isNotBlank(), onClick = {
             val config = AiSettingsStore.loadForTask(context, "continuity")
-            val approvedCanon = database.loadProjectDocuments(novel.id, "canon")
-                .filter { it.approved }.joinToString("\\n") { it.content }
+            val continuityContext = database.loadProjectDocuments(novel.id).filter {
+                it.category in listOf("blueprint", "plot", "world", "characters") ||
+                    (it.category == "canon" && it.approved)
+            }.joinToString("\\n") { "[${it.category}] ${it.content}" }
             generating = true
             aiStatus = "AI sedang memeriksa konsistensi naskah..."
             scope.launch {
