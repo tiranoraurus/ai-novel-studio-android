@@ -506,6 +506,10 @@ private fun NovelEditor(
     var chapterTitle by remember(novel.id) { mutableStateOf(chapters.first().title) }
     var chapterContent by remember(novel.id) { mutableStateOf(chapters.first().content) }
     var saveLabel by remember(novel.id) { mutableStateOf("Tersimpan di perangkat") }
+    var chapterOutline by remember(novel.id) { mutableStateOf("") }
+    var aiStatus by remember(novel.id) { mutableStateOf("") }
+    var generating by remember(novel.id) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(selectedChapterNo) {
         val chapter = database.loadChapters(novel.id).firstOrNull { it.chapterNo == selectedChapterNo }
@@ -514,9 +518,11 @@ private fun NovelEditor(
             chapterTitle = chapter.title
             chapterContent = chapter.content
         }
+        chapterOutline = database.loadProjectDocuments(novel.id, "outline")
+            .firstOrNull { it.title == "Bab $selectedChapterNo" }?.content.orEmpty()
     }
 
-    LaunchedEffect(title, synopsis, chapterTitle, chapterContent, selectedChapterNo) {
+    LaunchedEffect(title, synopsis, chapterTitle, chapterContent, selectedChapterNo, chapterOutline) {
         saveLabel = "Menyimpan perubahan..."
         delay(800)
         val previous = database.loadChapters(novel.id).firstOrNull { it.chapterNo == selectedChapterNo }
@@ -528,6 +534,7 @@ private fun NovelEditor(
             chapterTitle.ifBlank { "Bab $selectedChapterNo" }, chapterContent, System.currentTimeMillis()
         )
         database.saveChapter(chapter)
+        database.saveProjectDocument(novel.id, "outline", "Bab $selectedChapterNo", chapterOutline)
         val index = chapters.indexOfFirst { it.chapterNo == selectedChapterNo }
         if (index >= 0) chapters[index] = chapter else chapters.add(chapter)
         if (selectedChapterNo == 1) {
@@ -577,6 +584,11 @@ private fun NovelEditor(
         OutlinedTextField(chapterTitle, { chapterTitle = it },
             label = { Text("Judul bab") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         Spacer(Modifier.height(8.dp))
+        OutlinedTextField(chapterOutline, { chapterOutline = it },
+            label = { Text("Arahan / outline bab untuk AI") },
+            placeholder = { Text("Jelaskan peristiwa, konflik, sudut pandang, dan target bab...") },
+            modifier = Modifier.fillMaxWidth(), minLines = 2)
+        Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Naskah bab", style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold, color = Ink)
@@ -590,6 +602,48 @@ private fun NovelEditor(
         )
         Spacer(Modifier.height(6.dp))
         Text(saveLabel, style = MaterialTheme.typography.labelSmall, color = MutedInk)
+        if (aiStatus.isNotBlank()) Text(aiStatus, style = MaterialTheme.typography.bodySmall, color = MutedInk)
+        OutlinedButton(enabled = !generating && chapterContent.isBlank(), onClick = {
+            val config = AiSettingsStore.load(context)
+            val documents = database.loadProjectDocuments(novel.id)
+            val world = documents.filter { it.category == "world" }.joinToString("\\n") { it.content }
+            val characters = documents.filter { it.category == "characters" }.joinToString("\\n") { it.content }
+            val canon = documents.filter { it.category == "canon" && it.approved }.joinToString("\\n") { it.content }
+            val systemPrompt = "Anda adalah novelis profesional. Tulis prosa naratif utuh dalam bahasa Indonesia, konsisten dengan premis dan kanon. Jangan membuat ringkasan atau menjelaskan proses. Jangan mengubah fakta kanon yang diberikan."
+            val userPrompt = """
+                Judul novel: $title
+                Premis: $synopsis
+                Dunia dan aturan:
+                $world
+                Tokoh:
+                $characters
+                Kanon yang disetujui:
+                $canon
+                Bab: $selectedChapterNo
+                Judul bab: $chapterTitle
+                Outline dan arahan:
+                $chapterOutline
+
+                Tulis draf bab lengkap dengan adegan, dialog alami, perkembangan konflik, dan penutup yang mendorong kelanjutan cerita. Jangan menambahkan judul atau catatan di luar naskah.
+            """.trimIndent()
+            generating = true
+            aiStatus = "AI sedang menyusun draf. Naskah yang sudah terisi tidak akan ditimpa."
+            scope.launch {
+                try {
+                    val draft = AiClient.chat(config, systemPrompt, userPrompt)
+                    if (chapterContent.isBlank()) {
+                        chapterContent = draft
+                        aiStatus = "Draf berhasil dibuat. Periksa dan sunting sebelum dianggap final."
+                    } else {
+                        aiStatus = "Bab sudah berisi naskah; hasil AI tidak diterapkan untuk mencegah penimpaan."
+                    }
+                } catch (error: Exception) {
+                    aiStatus = "Generasi gagal: ${error.message ?: "Periksa koneksi dan pengaturan AI."}"
+                } finally { generating = false }
+            }
+        }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (generating) "AI sedang menulis..." else "✦ Tulis Bab dengan AI")
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(onClick = {
                 val previous = database.loadChapters(novel.id).firstOrNull { it.chapterNo == selectedChapterNo }
