@@ -620,6 +620,7 @@ private fun NovelEditor(
     var canonApproved by remember(novel.id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     fun persistCurrentChapter() {
+        if (loadedChapterNo != selectedChapterNo) return
         val previous = database.loadChapters(novel.id).firstOrNull { it.chapterNo == selectedChapterNo }
         if (previous != null && previous.content != chapterContent && previous.content.isNotBlank()) {
             database.createVersion(novel.id, selectedChapterNo, previous.title, previous.content)
