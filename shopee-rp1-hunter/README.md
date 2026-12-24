@@ -1,28 +1,25 @@
 # Shopee Rp1 Hunter (Android)
 
-Standalone Android app module for personal use. This project is isolated on the `shopee-rp1-hunter` branch and under `shopee-rp1-hunter/`; it does not modify the AI Novel Studio application source.
+Standalone Android app for personal use. The app is isolated on the `shopee-rp1-hunter` branch and under `shopee-rp1-hunter/`; it does not modify AI Novel Studio source on the main branch.
 
-## Current MVP
+## Version 0.2.0
 - Indonesian-language Android interface.
 - Local product watchlist stored on-device using SharedPreferences.
-- Accepts Shopee product links and opens them with Android's normal app-link handling.
-- Records a manually verified product price and a manually verified final payable total.
-- Keeps the two Rp1 targets distinct:
-  1. Item price exactly Rp1 (shipping separate).
-  2. Final payable amount exactly Rp1 (shipping and fees included).
+- Accepts a product URL shared from Shopee or a browser through Android's Share menu.
+- Validates that the shared or manually entered URL uses a Shopee domain.
+- Opens saved product links using Android's normal app-link handling.
+- Records a manually verified item price and final payable total.
+- Keeps two separate Rp1 targets: item price Rp1 with shipping separate, and final payable total Rp1 including shipping/fees.
 
-## Important limitations
-This MVP does **not** scrape Shopee, automatically discover all Flash Sale items, monitor stock in the background, or read account/voucher data. Those functions require a documented, authorized data source or official integration. No Shopee password, OTP, or session cookie is collected. Purchases remain under the user's manual control.
+## Limitations and safety
+This version does **not** automatically search all Shopee Flash Sale products, scrape Shopee, monitor stock in the background, read account/voucher data, or verify the checkout total. Those capabilities require a documented, authorized data source or official integration. No password, OTP, or session cookie is collected. Purchases remain under the user's manual control.
 
 ## Build
 GitHub Actions workflow: `.github/workflows/shopee-rp1-hunter-android.yml`
 
-Build command from this directory:
+Build command:
 ```bash
 gradle assembleDebug
 ```
 
-APK output:
-`app/build/outputs/apk/debug/app-debug.apk`
-
-The Android SDK setup in the workflow uses the SDK already present on GitHub's Ubuntu runner.
+APK output: `app/build/outputs/apk/debug/app-debug.apk`
