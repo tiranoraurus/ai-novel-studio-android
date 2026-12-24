@@ -51,7 +51,10 @@ jobs:
             exit 1
           fi
           APK="app/build/outputs/apk/debug/app-debug.apk"
-          ACTUAL="$("$APKSIGNER" verify --verbose --print-certs "$APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/ {print $2; exit}')"
+          APKSIGNER_OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1)"
+          echo "apksigner certificate report:"
+          printf "%s\n" "$APKSIGNER_OUTPUT" | sed -n '/certificate/p'
+          ACTUAL="$(printf "%s\n" "$APKSIGNER_OUTPUT" | awk -F': ' 'tolower($0) ~ /sha-256/ {print $NF; exit}' | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
           EXPECTED="$(keytool -list -v -storetype PKCS12 -keystore "$SIGNING_STORE_FILE" -storepass "$SIGNING_STORE_PASSWORD" -alias "$SIGNING_KEY_ALIAS" | awk '/SHA256:/ {print $2; exit}')"
           ACTUAL="$(printf "%s" "$ACTUAL" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
           EXPECTED="$(printf "%s" "$EXPECTED" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
