@@ -5,6 +5,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -437,47 +438,117 @@ private fun NovelEditor(
     novel: Novel, modifier: Modifier = Modifier,
     onSave: (Novel) -> Unit, onDelete: (Long) -> Unit
 ) {
+    val context = LocalContext.current
+    val database = remember { NovelDatabase(context) }
+    val chapters = remember(novel.id) {
+        mutableStateListOf<NovelChapter>().apply {
+            addAll(database.loadChapters(novel.id))
+            if (isEmpty()) add(NovelChapter(0L, novel.id, 1, "Bab 1", novel.manuscript, novel.updatedAt))
+        }
+    }
+    var selectedChapterNo by remember(novel.id) { mutableIntStateOf(1) }
     var title by remember(novel.id) { mutableStateOf(novel.title) }
     var synopsis by remember(novel.id) { mutableStateOf(novel.synopsis) }
-    var manuscript by remember(novel.id) { mutableStateOf(novel.manuscript) }
+    var chapterTitle by remember(novel.id) { mutableStateOf(chapters.first().title) }
+    var chapterContent by remember(novel.id) { mutableStateOf(chapters.first().content) }
     var saveLabel by remember(novel.id) { mutableStateOf("Tersimpan di perangkat") }
 
-    LaunchedEffect(title, synopsis, manuscript) {
+    LaunchedEffect(selectedChapterNo) {
+        val chapter = database.loadChapters(novel.id).firstOrNull { it.chapterNo == selectedChapterNo }
+            ?: chapters.firstOrNull { it.chapterNo == selectedChapterNo }
+        if (chapter != null) {
+            chapterTitle = chapter.title
+            chapterContent = chapter.content
+        }
+    }
+
+    LaunchedEffect(title, synopsis, chapterTitle, chapterContent, selectedChapterNo) {
         saveLabel = "Menyimpan perubahan..."
-        delay(700)
-        onSave(novel.copy(title = title, synopsis = synopsis, manuscript = manuscript))
+        delay(800)
+        val previous = database.loadChapters(novel.id).firstOrNull { it.chapterNo == selectedChapterNo }
+        if (previous != null && previous.content != chapterContent && previous.content.isNotBlank()) {
+            database.createVersion(novel.id, selectedChapterNo, previous.title, previous.content)
+        }
+        val chapter = NovelChapter(
+            previous?.id ?: 0L, novel.id, selectedChapterNo,
+            chapterTitle.ifBlank { "Bab $selectedChapterNo" }, chapterContent, System.currentTimeMillis()
+        )
+        database.saveChapter(chapter)
+        val index = chapters.indexOfFirst { it.chapterNo == selectedChapterNo }
+        if (index >= 0) chapters[index] = chapter else chapters.add(chapter)
+        if (selectedChapterNo == 1) {
+            onSave(novel.copy(title = title, synopsis = synopsis, manuscript = chapterContent))
+        } else {
+            onSave(novel.copy(title = title, synopsis = synopsis))
+        }
         saveLabel = "Tersimpan di perangkat"
     }
 
     Column(modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp)) {
         Text("Detail proyek", style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold, color = Ink)
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
         OutlinedTextField(title, { title = it }, label = { Text("Judul novel") },
             modifier = Modifier.fillMaxWidth(), singleLine = true)
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
         OutlinedTextField(synopsis, { synopsis = it }, label = { Text("Premis / sinopsis") },
             modifier = Modifier.fillMaxWidth(), minLines = 2)
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Naskah cerita", style = MaterialTheme.typography.titleMedium,
+            Text("Daftar bab", style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold, color = Ink)
-            Text("${manuscript.length} karakter", style = MaterialTheme.typography.labelSmall, color = MutedInk)
+            TextButton(onClick = {
+                val nextNo = (chapters.maxOfOrNull { it.chapterNo } ?: 0) + 1
+                val newChapter = NovelChapter(0L, novel.id, nextNo, "Bab $nextNo", "", System.currentTimeMillis())
+                database.saveChapter(newChapter)
+                chapters.add(newChapter)
+                selectedChapterNo = nextNo
+            }) { Text("+ Bab", color = Accent) }
         }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            chapters.sortedBy { it.chapterNo }.forEach { chapter ->
+                if (selectedChapterNo == chapter.chapterNo) {
+                    Button(onClick = { selectedChapterNo = chapter.chapterNo }) {
+                        Text("Bab ${chapter.chapterNo}")
+                    }
+                } else {
+                    OutlinedButton(onClick = { selectedChapterNo = chapter.chapterNo }) {
+                        Text("Bab ${chapter.chapterNo}")
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(chapterTitle, { chapterTitle = it },
+            label = { Text("Judul bab") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         Spacer(Modifier.height(8.dp))
-        OutlinedTextField(
-            manuscript, { manuscript = it },
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            placeholder = { Text("Naskah bab atau adegan...") }, minLines = 10
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(saveLabel, style = MaterialTheme.typography.labelSmall, color = MutedInk)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Naskah bab", style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold, color = Ink)
+            Text("${chapterContent.length} karakter", style = MaterialTheme.typography.labelSmall, color = MutedInk)
+        }
         Spacer(Modifier.height(6.dp))
+        OutlinedTextField(
+            chapterContent, { chapterContent = it },
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            placeholder = { Text("Mulai menulis bab ini...") }, minLines = 8
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(saveLabel, style = MaterialTheme.typography.labelSmall, color = MutedInk)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(onClick = {
-                onSave(novel.copy(title = title, synopsis = synopsis, manuscript = manuscript))
+                val previous = database.loadChapters(novel.id).firstOrNull { it.chapterNo == selectedChapterNo }
+                if (previous != null && previous.content != chapterContent && previous.content.isNotBlank()) {
+                    database.createVersion(novel.id, selectedChapterNo, previous.title, previous.content)
+                }
+                database.saveChapter(NovelChapter(previous?.id ?: 0L, novel.id, selectedChapterNo,
+                    chapterTitle, chapterContent, System.currentTimeMillis()))
+                if (selectedChapterNo == 1) onSave(novel.copy(title = title, synopsis = synopsis, manuscript = chapterContent))
+                else onSave(novel.copy(title = title, synopsis = synopsis))
+                saveLabel = "Tersimpan di perangkat"
             }, modifier = Modifier.weight(1f)) { Text("Simpan Sekarang") }
-            OutlinedButton(onClick = { onDelete(novel.id) }) { Text("Hapus") }
+            OutlinedButton(onClick = { onDelete(novel.id) }) { Text("Hapus Proyek") }
         }
     }
 }
