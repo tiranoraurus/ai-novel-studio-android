@@ -628,7 +628,11 @@ private fun NovelEditor(
         else onSave(novel.copy(title = title, synopsis = synopsis))
         saveLabel = "Tersimpan di perangkat"
     }
-    SideEffect { onRegisterFlush { persistCurrentChapter() } }
+    val latestPersist = rememberUpdatedState { persistCurrentChapter() }
+    DisposableEffect(novel.id) {
+        onRegisterFlush { latestPersist.value() }
+        onDispose { onRegisterFlush {} }
+    }
     var backupStatus by remember(novel.id) { mutableStateOf("") }
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
