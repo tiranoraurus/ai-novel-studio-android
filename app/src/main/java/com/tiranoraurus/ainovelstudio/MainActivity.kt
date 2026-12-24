@@ -101,13 +101,7 @@ fun NovelStudioApp() {
                             }) { Text("‹  Kembali", color = Ink) }
                         }
                     },
-                    actions = {
-                        if (selected != null) {
-                            TextButton(onClick = {
-                                selected?.let { saveOne(context, novels, it) }
-                            }) { Text("Simpan", fontWeight = FontWeight.Bold, color = Accent) }
-                        }
-                    },
+                    actions = {},
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Paper)
                 )
             },
