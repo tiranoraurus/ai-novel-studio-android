@@ -8,7 +8,8 @@ import org.json.JSONObject
 data class ImportedNovelBackup(
     val novel: Novel,
     val chapters: List<NovelChapter>,
-    val documents: List<ProjectDocument>
+    val documents: List<ProjectDocument>,
+    val versions: List<ManuscriptVersion>
 )
 
 internal object ProjectBackup {
@@ -42,6 +43,16 @@ internal object ProjectBackup {
             })
         }
         root.put("documents", documents)
+        val versions = JSONArray()
+        database.loadChapters(novel.id).forEach { chapter ->
+            database.loadVersions(novel.id, chapter.chapterNo).forEach { version ->
+                versions.put(JSONObject().apply {
+                    put("chapterNo", version.chapterNo); put("title", version.title)
+                    put("content", version.content); put("createdAt", version.createdAt)
+                })
+            }
+        }
+        root.put("versions", versions)
         return root.toString(2)
     }
 
@@ -71,6 +82,13 @@ internal object ProjectBackup {
                 item.optString("title"), item.optString("content"),
                 item.optBoolean("approved", false), item.optLong("updatedAt", newId))
         }
-        return ImportedNovelBackup(novel, chapters, documents)
+        val versionArray = root.optJSONArray("versions") ?: JSONArray()
+        val versions = mutableListOf<ManuscriptVersion>()
+        for (i in 0 until versionArray.length()) {
+            val item = versionArray.getJSONObject(i)
+            versions += ManuscriptVersion(0L, newId, item.optInt("chapterNo", 1),
+                item.optString("title"), item.optString("content"), item.optLong("createdAt", newId))
+        }
+        return ImportedNovelBackup(novel, chapters, documents, versions)
     }
 }
