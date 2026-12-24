@@ -11,7 +11,7 @@ data class ImportedNovelBackup(
     val documents: List<ProjectDocument>
 )
 
-object ProjectBackup {
+internal object ProjectBackup {
     fun exportJson(novel: Novel, database: NovelDatabase): String {
         val root = JSONObject()
         root.put("format", "ai-novel-studio-backup")
