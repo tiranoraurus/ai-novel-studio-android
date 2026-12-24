@@ -510,6 +510,8 @@ private fun NovelEditor(
     var aiStatus by remember(novel.id) { mutableStateOf("") }
     var generating by remember(novel.id) { mutableStateOf(false) }
     var showMaterials by remember(novel.id) { mutableStateOf(false) }
+    var showVersions by remember(novel.id) { mutableStateOf(false) }
+    var versionList by remember(novel.id) { mutableStateOf(emptyList<ManuscriptVersion>()) }
     var worldNotes by remember(novel.id) { mutableStateOf("") }
     var characterNotes by remember(novel.id) { mutableStateOf("") }
     var canonNotes by remember(novel.id) { mutableStateOf("") }
@@ -559,6 +561,42 @@ private fun NovelEditor(
         }
         saveLabel = "Tersimpan di perangkat"
     }
+
+    if (showVersions) AlertDialog(
+        onDismissRequest = { showVersions = false },
+        title = { Text("Riwayat versi — Bab $selectedChapterNo") },
+        text = {
+            if (versionList.isEmpty()) {
+                Text("Belum ada versi sebelumnya. Versi otomatis dibuat saat naskah berubah dan tersimpan.")
+            } else {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    versionList.forEach { version ->
+                        Card(colors = CardDefaults.cardColors(containerColor = CardWhite)) {
+                            Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                                Text(version.title, fontWeight = FontWeight.Bold, color = Ink)
+                                Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(version.createdAt)),
+                                    color = MutedInk, style = MaterialTheme.typography.labelSmall)
+                                Text(version.content.take(180), color = MutedInk, maxLines = 3)
+                                TextButton(onClick = {
+                                    if (chapterContent.isNotBlank()) {
+                                        database.createVersion(novel.id, selectedChapterNo, chapterTitle, chapterContent)
+                                    }
+                                    chapterTitle = version.title
+                                    chapterContent = version.content
+                                    showVersions = false
+                                    aiStatus = "Versi lama dipulihkan. Versi sebelum pemulihan tetap disimpan."
+                                }) { Text("Pulihkan versi ini") }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { showVersions = false }) { Text("Tutup") } }
+    )
 
     if (showMaterials) AlertDialog(
         onDismissRequest = { showMaterials = false },
@@ -652,7 +690,13 @@ private fun NovelEditor(
             placeholder = { Text("Mulai menulis bab ini...") }, minLines = 8
         )
         Spacer(Modifier.height(6.dp))
-        Text(saveLabel, style = MaterialTheme.typography.labelSmall, color = MutedInk)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(saveLabel, style = MaterialTheme.typography.labelSmall, color = MutedInk)
+            TextButton(onClick = {
+                versionList = database.loadVersions(novel.id, selectedChapterNo)
+                showVersions = true
+            }) { Text("Riwayat versi", color = Accent) }
+        }
         if (aiStatus.isNotBlank()) Text(aiStatus, style = MaterialTheme.typography.bodySmall, color = MutedInk)
         OutlinedButton(enabled = !generating && chapterContent.isBlank(), onClick = {
             val config = AiSettingsStore.load(context)
